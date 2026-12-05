@@ -14,13 +14,14 @@ from pathlib import Path
 from .config import ROOT, env_path
 from .dataset import read_meta
 from .errors import InvalidRequest
+from .explain import priority_reason
 
 PARTS = {
     "reach": ("Reach", "rank", "Primary feedback records (records, not distinct customers: no customer IDs exist)"),
     "recent": ("Recent frequency", "rank", "Records in the last 90 days of the data"),
     "negative": ("Negative sentiment", "share", "Share of records labelled Negative"),
     "support": ("Support pressure", "rank", "Linked support tickets weighted by severity (High = 2, Medium = 1)"),
-    "evidence": ("Evidence checks", "share", "Evidence checklist points out of 4 (Phase 3.3)"),
+    "evidence": ("Evidence checks", "share", "Evidence checks met, out of 4 (see Opportunities: how solid the evidence is)"),
 }
 DEFAULT_WEIGHTS = {"reach": 25, "recent": 20, "negative": 15, "support": 20, "evidence": 20}
 STRATEGIC = {"low": 0.8, "medium": 1.0, "high": 1.2}
@@ -139,7 +140,7 @@ def score(cards: list[dict], weight: dict[str, int], inputs: dict | None = None)
         multiplier = STRATEGIC.get(pm.get("strategic"), 1.0)
         priority = round(evidence_score * multiplier, 2)
         effort = pm.get("effort")
-        rows.append({"opportunity_id": card["id"], "title": card["title"], "problem": card["problem"],
+        rows.append({"opportunity_id": card["id"], "title": card["title"], "name": card.get("name", card["title"]), "problem": card["problem"],
                      "area": next(iter(card["areas"]), None), "measured": parts, "evidence_score": evidence_score,
                      "estimates": {"strategic": pm.get("strategic"), "strategic_multiplier": multiplier,
                                    "effort": effort, "effort_points": EFFORT.get(effort), "note": pm.get("note"),
@@ -147,8 +148,11 @@ def score(cards: list[dict], weight: dict[str, int], inputs: dict | None = None)
                      "priority": priority,
                      "priority_per_effort_point": round(priority / EFFORT[effort], 2) if effort else None})
     rows.sort(key=lambda r: (-r["priority"], r["opportunity_id"]))
+    by_id = {c["id"]: c for c in cards}
     for rank, row in enumerate(rows, 1):
         row["rank"] = rank
+        above = rows[rank - 2] if rank > 1 else None
+        row["why"] = priority_reason(row, by_id[row["opportunity_id"]], len(rows), above, above and by_id[above["opportunity_id"]])
     return rows
 
 

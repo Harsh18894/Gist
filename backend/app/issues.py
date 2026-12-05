@@ -10,6 +10,7 @@ from collections import Counter
 
 from .clustering import ClusterConfig, themes
 from .dataset import read_meta
+from .explain import agreement, group_title
 
 DISPLAY_SUB = ClusterConfig("embedding", 0.65, 3, 0.45)
 DISPLAY_THEME_THRESHOLD = 0.65
@@ -32,8 +33,9 @@ def issue_map(db: sqlite3.Connection) -> dict:
         result, method = themes(db, DISPLAY_SUB, DISPLAY_THEME_THRESHOLD, "embedding"), "learned vectors (text-embedding-3-small, stored)"
     except RuntimeError:
         result, method = themes(db, FALLBACK_SUB, FALLBACK_THEME_THRESHOLD, "words"), "word similarity (no stored learned vectors)"
-    records = {row[0]: dict(zip(("id", "text", "date", "segment", "area", "sentiment", "category"), row)) for row in db.execute(
-        "SELECT id, feedback_text, substr(timestamp,1,10), customer_segment, product_area, sentiment, issue_category FROM feedback")}
+    records = {row[0]: dict(zip(("id", "text", "date", "segment", "area", "sentiment", "category", "feature"), row)) for row in db.execute(
+        "SELECT id, feedback_text, substr(timestamp,1,10), customer_segment, product_area, sentiment, issue_category, "
+        "related_feature FROM feedback")}
     theme_of = result["theme_of_sub_theme"]
     sub_themes = []
     for sub in result["sub_themes"]:
@@ -41,6 +43,9 @@ def issue_map(db: sqlite3.Connection) -> dict:
         unclear = sum(records[i]["category"] == "Unclear" for i in primary)
         sub_themes.append({
             "id": sub["id"], "theme_id": theme_of[sub["id"]], "label": sub["label"], "top_terms": sub["top_terms"],
+            # Plain name from the records' own category and feature labels; the keyword label stays as "label".
+            "name": group_title([{**m, **records[m["id"]]} for m in sub["members"]]),
+            "agreement": agreement(sub["sentiment"]),
             "size": sub["size"], "secondary_members": sub["secondary_members"], "distinct_texts": sub["distinct_texts"],
             "trend": sub["trend"], "recent_90_days": sub["recent_90_days"], "prior_90_days": sub["prior_90_days"],
             "first_date": sub["first_date"], "last_date": sub["last_date"],

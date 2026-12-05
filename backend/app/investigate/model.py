@@ -13,7 +13,8 @@ import re
 from . import tools
 from .plan import MAX_STEPS, REFERENCE_DATE, REGISTRY, PlanRejected, rule_plan, validate
 
-PROMPT_VERSION = "inv-v2"   # v2 (2026-11-27) after dev run 1: baseline-before-target, related metrics, confidence guide
+PROMPT_VERSION = "inv-v3"   # v3 (2026-12-05): plain-language rules 8-10 only; not run (4.4 measured inv-v2)
+# v2 (2026-11-27) after dev run 1: baseline-before-target, related metrics, confidence guide
 EXPLANATION_TYPES = ("product_change", "segment_mix", "data_quality", "volume_or_seasonality", "unclear")
 CONFIDENCE = ("low", "medium", "high")
 CERTAINTY = re.compile(r"\b(prove[sd]?|proof that|definitely|certainly|undoubtedly|the (root )?cause (is|was)|clearly caused)\b", re.I)
@@ -47,6 +48,9 @@ Rules:
    Confidence guide. High: several independent sources agree (for example a within-group rate change, a related metric moving the same way, matching customer reports and a release in the same area) and checks show no data problems. Medium: a clear within-group change with consistent timing and at least one supporting source, with no contradicting check. Low: a single weak signal, small samples, contradicting evidence, or data problems. Do not default to low when the evidence meets the medium bar.
 6. List evidence that conflicts with or weakens each explanation, and anything ruled out.
 7. Suggest 1-3 experiments or checks that would confirm or reject the top explanation. These are suggestions.
+8. Write for a product manager in plain, everyday words. The summary answers, in order: what changed, compared with when; the most likely explanation; what is still unknown.
+9. Name what each percentage counts (for example "of new sign-ups"); a falling share does not necessarily mean fewer people. Write "the records show" for observations and "one possible explanation is" for explanations.
+10. Use the type names only in the type field. In text, describe them in words (for example "a change in who signed up" rather than "segment mix"), and keep step ids in the evidence lists, not in the text.
 Return only one JSON object:
 {{"summary": "2-3 sentences",
  "observed_changes": [{{"text": "...", "evidence": ["s1"]}}],

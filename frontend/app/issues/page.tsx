@@ -6,10 +6,12 @@ import { ArrowRight, ChevronRight, MousePointerClick } from "lucide-react";
 import { apiGet, IssueMap, IssueRecord, SubTheme, SubThemeDetail } from "@/lib/api";
 import { Dialog } from "@/components/dialog";
 import { ErrorState, Loading } from "@/components/states";
-import { buttonClass, cx, Id, Meta, Notice, PageHeader, SearchField, sentimentTone, Status, Tag, TrendMark, useMediaQuery } from "@/components/ui";
+import { buttonClass, cx, Id, Meta, Notice, PageHeader, SearchField, sentimentTone, Status, TrendMark, useMediaQuery } from "@/components/ui";
 
 const shortDate = (value: string) => new Date(`${value}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", year: "numeric", timeZone: "UTC" });
 const top = (counts: Record<string, number>) => Object.entries(counts).sort((a, b) => b[1] - a[1])[0]?.[0] ?? "—";
+/** A loose theme is named after the plain names of the groups inside it. */
+const themeName = (subs: SubTheme[]) => [...new Set(subs.map(s => s.name.split(":")[0]))].slice(0, 3).join(" · ");
 
 function SubThemeRow({ sub, onOpen, selected }: { sub: SubTheme; onOpen: (id: string) => void; selected: boolean }) {
   return <li>
@@ -18,7 +20,7 @@ function SubThemeRow({ sub, onOpen, selected }: { sub: SubTheme; onOpen: (id: st
         selected ? "bg-accent-soft/70" : "hover:bg-sunken/60")}>
       {selected && <span aria-hidden="true" className="absolute inset-y-0 left-0 w-0.5 bg-accent"/>}
       <span className="min-w-0">
-        <span className="block text-sm font-medium text-ink">{sub.label}</span>
+        <span className="block text-sm font-medium text-ink">{sub.name}</span>
         {sub.representatives[0] && <q className="voice mt-0.5 line-clamp-1 text-[0.95rem] text-ink-2">{sub.representatives[0].text}</q>}
         <Meta className="mt-1" items={[<TrendMark key="t" trend={sub.trend} recent={sub.recent_90_days} prior={sub.prior_90_days}/>, top(sub.areas), sub.secondary_members ? `+${sub.secondary_members} also mention` : null]}/>
       </span>
@@ -40,13 +42,14 @@ function Counts({ title, counts }: { title: string; counts: Record<string, numbe
 
 function DetailBody({ detail }: { detail: SubThemeDetail }) {
   return <>
-    <div className="flex flex-wrap gap-1.5">{detail.top_terms.map(t => <Tag key={t} tone="accent">{t}</Tag>)}</div>
+    <p className="text-xs text-ink-3">Named after the issue category recorded on most of these records. Words they share: {detail.top_terms.join(", ")}.</p>
     <Meta className="mt-3" items={[`${detail.size} records${detail.secondary_members ? ` + ${detail.secondary_members} also mention` : ""}`, `${detail.distinct_texts} distinct wordings`, `${shortDate(detail.first_date)} – ${shortDate(detail.last_date)}`,
       <TrendMark key="t" trend={detail.trend} recent={detail.recent_90_days} prior={detail.prior_90_days}/>]}/>
     {detail.needs_triage && <Notice tone="caution" className="mt-4" title="Needs triage">These reports are vague and may not share one cause.</Notice>}
+    {detail.agreement && <Notice tone="caution" className="mt-4" title="The records disagree">{detail.agreement} Read the positive and negative ones below before summarising this group.</Notice>}
     <div className="mt-6 grid gap-6 sm:grid-cols-3"><Counts title="Segments" counts={detail.segments}/><Counts title="Product areas" counts={detail.areas}/><Counts title="Sentiment" counts={detail.sentiment}/></div>
     <h3 className="mt-8 text-sm font-semibold text-ink">Why these records are grouped</h3>
-    <p className="mt-1 text-xs text-ink-2">Similarity to the group (0–1) and the group terms each record shares. “Also mentions” records belong mainly elsewhere but raise this problem in one sentence.</p>
+    <p className="mt-1 text-xs text-ink-2">Each record word for word. “Similarity” (0 to 1) is how close a record’s meaning is to the group’s centre. “Also mentions” records belong mainly to another group but raise this problem in one sentence.</p>
     <ul className="mt-3 divide-y divide-line">{detail.members.map(m => <li key={m.id} className="py-3.5">
       <p className="voice text-[0.975rem] leading-6">{m.text}</p>
       <Meta className="mt-1.5" items={[<Id key="id">{m.id}</Id>, m.membership === "primary" ? <span key="m" className="font-medium text-accent">Member</span> : "Also mentions",
@@ -79,7 +82,7 @@ export default function IssueExplorer() {
 
   const subs = useMemo(() => new Map((data?.sub_themes ?? []).map(s => [s.id, s])), [data]);
   const needle = filter.trim().toLowerCase();
-  const matches = (s: SubTheme) => !needle || `${s.label} ${s.top_terms.join(" ")} ${s.representatives.map(r => r.text).join(" ")}`.toLowerCase().includes(needle);
+  const matches = (s: SubTheme) => !needle || `${s.name} ${s.label} ${s.top_terms.join(" ")} ${s.representatives.map(r => r.text).join(" ")}`.toLowerCase().includes(needle);
   const themes = (data?.themes ?? []).filter(t => !t.needs_triage)
     .map(t => ({ ...t, subs: t.sub_theme_ids.map(id => subs.get(id)!).filter(s => s && !s.needs_triage && matches(s)) }))
     .filter(t => t.subs.length);
@@ -106,21 +109,22 @@ export default function IssueExplorer() {
 
   const pane = <div className="min-w-0">
     {detailError ? <ErrorState title="Couldn’t open this issue" message={detailError} retry={() => selectedId && open(selectedId)}/>
-      : loadingId ? <><p className="font-serif text-lg text-ink">{selectedSub?.label}</p><Loading className="mt-4" label="Loading records…" rows={6}/></>
-      : detail ? <><p className="mb-1 text-xs text-ink-3">Sub-theme · <Id>{detail.id}</Id></p><h2 className="mb-4 font-serif text-lg leading-snug">{detail.label}</h2><DetailBody detail={detail}/></>
+      : loadingId ? <><p className="font-serif text-lg text-ink">{selectedSub?.name}</p><Loading className="mt-4" label="Loading records…" rows={6}/></>
+      : detail ? <><p className="mb-1 text-xs text-ink-3">Group <Id>{detail.id}</Id> · {detail.size} records</p><h2 className="mb-1 font-serif text-lg leading-snug">{detail.name}</h2>
+          {detail.representatives[0] && <q className="voice mb-4 block text-[0.95rem] text-ink-2">{detail.representatives[0].text}</q>}<DetailBody detail={detail}/></>
       : <div className="flex flex-col items-center px-6 py-20 text-center"><MousePointerClick size={22} className="text-ink-3" aria-hidden="true"/>
-          <p className="mt-3 font-serif text-lg text-ink">Pick an issue</p><p className="mt-1 max-w-xs text-sm text-ink-2">Select a sub-theme to see its records, who raised it, and why they were grouped.</p></div>}
+          <p className="mt-3 font-serif text-lg text-ink">Pick an issue</p><p className="mt-1 max-w-xs text-sm text-ink-2">Select a group to read its records, see who raised it, and why they were grouped.</p></div>}
   </div>;
 
   return <>
-    <PageHeader title="Issues" lede="Recurring problems found by grouping similar feedback. Sub-themes are specific, reliable groups; loose themes gather related ones for browsing."
+    <PageHeader title="Issues" lede="Recurring problems, found by grouping feedback records that say similar things. Each group is named after the issue category recorded on most of its records; open one to read every record in it."
       actions={<Link href="/opportunities" className={buttonClass("secondary", "md")}>Opportunities<ArrowRight size={15}/></Link>}/>
 
     {error ? <ErrorState message={error} retry={() => { setError(""); reload(); }}/> : !data ? <Loading label="Grouping feedback…" rows={8}/> : <>
       <div className="mb-6 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-ink-2">
-        <span><span className="num font-medium text-ink">{data.sub_themes.length}</span> sub-themes</span>
-        <span><span className="num font-medium text-ink">{data.themes.length}</span> loose themes</span>
-        <span><span className="num font-medium text-ink">{data.multi_issue_records}</span> records in two groups</span>
+        <span><span className="num font-medium text-ink">{data.sub_themes.length}</span> groups of similar records</span>
+        <span><span className="num font-medium text-ink">{data.themes.length}</span> broader themes</span>
+        <span><span className="num font-medium text-ink">{data.multi_issue_records}</span> records raise two problems</span>
         <button type="button" onClick={openUnclustered} className="link text-sm"><span className="num font-medium">{data.unclustered_count}</span> not grouped — read them</button>
       </div>
       <details className="group mb-6 rounded-md border border-line bg-surface text-xs text-ink-2">
@@ -131,11 +135,11 @@ export default function IssueExplorer() {
 
       <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] xl:gap-10">
         <div className="min-w-0 space-y-6">
-          <SearchField value={filter} onChange={setFilter} label="Filter sub-themes" placeholder="Filter by words, e.g. invoice, SSO, digest" className="max-w-md"/>
-          {themes.length === 0 && triage.length === 0 && <p className="py-8 text-sm text-ink-2">No sub-themes match “{filter}”. Try a broader word.</p>}
+          <SearchField value={filter} onChange={setFilter} label="Filter groups" placeholder="Filter by words, e.g. invoice, SSO, digest" className="max-w-md"/>
+          {themes.length === 0 && triage.length === 0 && <p className="py-8 text-sm text-ink-2">No groups match “{filter}”. Try a broader word.</p>}
           {themes.map(theme => <section key={theme.id} aria-labelledby={`${theme.id}-title`} className="overflow-hidden rounded-lg border border-line bg-surface">
             <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-b border-line bg-sunken/40 px-4 py-2.5 sm:px-5">
-              <h2 id={`${theme.id}-title`} className="text-sm font-semibold text-ink">{theme.label}</h2>
+              <h2 id={`${theme.id}-title`} className="text-sm font-semibold text-ink">{themeName(theme.sub_theme_ids.map(id => subs.get(id)!).filter(Boolean))}</h2>
               <span className="text-2xs text-ink-3"><span className="num">{theme.size}</span> records · {Object.keys(theme.areas).join(", ")}</span>
             </div>
             <ul className="divide-y divide-line">{theme.subs.map(s => <SubThemeRow key={s.id} sub={s} onOpen={open} selected={selectedId === s.id}/>)}</ul>
@@ -152,7 +156,7 @@ export default function IssueExplorer() {
       </div>
     </>}
 
-    {!wide && <Dialog open={Boolean(detail || loadingId || detailError)} onClose={() => { closeDetail(); setDetailError(""); }} kicker={detail ? <>Sub-theme · <Id>{detail.id}</Id></> : undefined} title={detail?.label ?? selectedSub?.label ?? "Issue"}>
+    {!wide && <Dialog open={Boolean(detail || loadingId || detailError)} onClose={() => { closeDetail(); setDetailError(""); }} kicker={detail ? <>Group <Id>{detail.id}</Id> · {detail.size} records</> : undefined} title={detail?.name ?? selectedSub?.name ?? "Issue"}>
       {detailError ? <ErrorState title="Couldn’t open this issue" message={detailError} retry={() => selectedId && open(selectedId)}/> : detail && !loadingId ? <DetailBody detail={detail}/> : <Loading label="Loading records…" rows={6}/>}
     </Dialog>}
 

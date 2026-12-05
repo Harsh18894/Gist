@@ -59,7 +59,7 @@ export default function FeedbackExplorer() {
   const anyFilter = Boolean(category || segment || query || Object.keys(extra).length);
 
   return <>
-    <PageHeader title="Feedback" lede="Every customer record behind the numbers. Search the text, narrow by category or segment, and open a record for its full context."/>
+    <PageHeader title="Feedback" lede="Every customer feedback record behind the numbers. The category, customer group and sentiment come from the record itself; Gist doesn’t judge them. Search the text or narrow the list, then open a record for its full context."/>
 
     <div className="mb-4 grid gap-3 sm:grid-cols-[minmax(0,1fr)_12rem_10rem]">
       <form onSubmit={submitSearch} role="search" className="flex gap-2">

@@ -34,13 +34,13 @@ export default function DataAndUsage() {
       <Section id="dataset-title" title="Dataset" description="Pulse is a fictional SaaS company. Every record in Gist is synthetic.">
         <Rows rows={[
           ["Dataset", status.dataset_version === "unseeded" ? <Status tone="caution">Not seeded</Status> : `Pulse ${status.dataset_version}`],
-          ["Indexed sources", status.sources], ["Searchable chunks", status.chunks], ["Stored embedding vectors", status.openai_vectors],
-          ["Source fingerprint", <span key="sha" className="font-mono text-2xs text-ink-2">{status.source_sha256 ?? "—"}</span>],
+          ["Records Gist can search", status.sources], ["Searchable passages (long records are split)", status.chunks], ["Stored meaning vectors (used by paid search)", status.openai_vectors],
+          ["Source fingerprint (changes if any source file changes)", <span key="sha" className="font-mono text-2xs text-ink-2">{status.source_sha256 ?? "—"}</span>],
         ]}/>
         {status.dataset_version === "unseeded" && <Notice tone="caution" className="mt-4" title="No data indexed">Seed the database from the repository root, e.g. <code className="font-mono">.venv/bin/python backend/scripts/seed.py --dataset v1</code>.</Notice>}
       </Section>
 
-      <Section id="ai-title" title="AI answers" description="Find sources is always local and free. Writing answers uses the paid OpenAI API and must be enabled by the operator.">
+      <Section id="ai-title" title="AI answers" description="Finding records is always local and free. Writing an answer or an AI investigation report uses the paid OpenAI API, which the operator must switch on.">
         <Rows rows={[
           ["Paid answers", status.paid_api_enabled ? <Status tone="accent">Enabled</Status> : <Status>Switched off</Status>],
           ["Answer model", <span key="m" className="font-mono text-xs">{status.llm_model}</span>],

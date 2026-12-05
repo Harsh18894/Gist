@@ -175,7 +175,7 @@ const TREND: Record<TrendLabel, { label: string; icon: typeof ArrowRight; tone: 
 export function TrendMark({ trend, recent, prior }: { trend: TrendLabel; recent: number; prior: number }) {
   const { label, icon: Icon, tone } = TREND[trend];
   return <span title={`${recent} in the last 90 days, ${prior} in the 90 days before`} className={cx("inline-flex items-center gap-1 whitespace-nowrap text-xs font-medium", toneText[tone])}>
-    <Icon size={13} aria-hidden="true" strokeWidth={2.25}/>{label}<span className="sr-only">: {recent} in the last 90 days versus {prior} before</span></span>;
+    <Icon size={13} aria-hidden="true" strokeWidth={2.25}/>{label}<span className="sr-only">: {recent} in the last 90 days of data, {prior} in the 90 days before</span></span>;
 }
 
 /** A headline figure. With href, the figure opens the records behind it. */

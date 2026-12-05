@@ -1,0 +1,138 @@
+"""The plain-English layer (app/explain.py): template text built from measured numbers, no AI.
+
+These pin the October activation reading to the underlying counts, check that the same templates hold up for other
+questions, and that saved originals stay untouched beside the readable version.
+"""
+import pytest
+
+from app import explain
+from app.investigate import audit, executor
+
+OCTOBER = "Why did the share of new users who activate fall in October?"
+_A, _B = {"a_from": "2025-07-01", "a_to": "2025-09-30"}, {"b_from": "2025-10-01", "b_to": "2025-10-31"}
+# The plan of the saved October run (INV-6850a9be3e, planned by the model), so the figures it shows can be re-derived.
+SAVED_OCTOBER_PLAN = {
+    "question": OCTOBER, "planner": "model", "intent": "Investigate October activation-rate decline",
+    "window": {"from_date": "2025-10-01", "to_date": "2025-10-31", "label": "October 2025", "baseline": ["2025-07-01", "2025-09-30"]},
+    "steps": [
+        {"id": "s1", "tool": "compare_periods", "args": {"metric": "activation_rate", **_A, **_B, "by": "segment"}, "purpose": "saved step"},
+        {"id": "s2", "tool": "compare_periods", "args": {"metric": "activation_rate", **_A, **_B, "by": "channel"}, "purpose": "saved step"},
+        {"id": "s3", "tool": "compare_periods", "args": {"metric": "invite_acceptance_rate", **_A, **_B, "by": "segment"}, "purpose": "saved step"},
+        {"id": "s4", "tool": "data_quality", "args": {"from_date": "2025-10-01", "to_date": "2025-10-31"}, "purpose": "saved step"},
+        {"id": "s5", "tool": "releases", "args": {"from_date": "2025-09-01", "to_date": "2025-11-30"}, "purpose": "saved step"},
+        {"id": "s6", "tool": "search_feedback", "args": {"terms": ["onboarding", "activation", "invite"], "product_area": "Onboarding",
+                                                         "from_date": "2025-10-01", "to_date": "2025-10-31"}, "purpose": "saved step"}],
+    "notes": []}
+
+
+@pytest.fixture
+def events(events_db, monkeypatch):
+    monkeypatch.setenv("GIST_EVENTS_DB_PATH", str(events_db[0]))
+    return events_db[0]
+
+
+def test_october_activation_reads_in_order_and_matches_the_counts(events):
+    e = explain.investigation(executor.run(SAVED_OCTOBER_PLAN, log=False))
+    assert e["question"] == OCTOBER
+    assert e["compared"] == "Compared October 2025 with July–September 2025."
+    # 1-2. What changed: the share fell, but the number of people activating did not.
+    assert "51.2% compared with 58.2% (down about 7 percentage points)" in e["changed"]["text"]
+    assert "194 in October 2025, compared with about 144 a month" in e["changed"]["text"]
+    # 3. Most likely: a change in who signed up, with the group's own rate moving the other way.
+    assert e["likely"]["kind"] == "segment_mix"
+    likely = e["likely"]["text"]
+    assert "Individual accounts went from 6% to 41% of new sign-ups" in likely
+    assert "Their own activation rate actually rose, from 29.5% to 38.7%" in likely
+    # 4. Supporting numbers with their numerators and denominators.
+    support = " ".join(s["text"] for s in e["support"])
+    assert "431 of 740 new sign-ups" in support and "194 of 379" in support
+    assert "Individual accounts: 6% → 41% of new sign-ups (44 → 155)" in support
+    assert any(s.get("against") and "Enterprise" in s["text"] for s in e["support"])  # the group that went the other way
+    assert "none at all in the earlier period" in support  # a zero baseline is not called a small sample
+    # 5. What we don't know, and what to check next.
+    assert "Why more new sign-ups came from Individual accounts." in e["unknowns"]
+    assert any(u.startswith("One possible explanation is") for u in e["unknowns"])
+    assert e["next_checks"]
+    assert any("invite acceptance rate rose" in r["text"] for r in e["ruled_out"])
+    # Evidence links say what they open, and point at real steps.
+    labels = {sid: s["label"] for sid, s in e["steps"].items()}
+    assert "See activation by customer group" in labels.values()
+    assert {sid for s in e["support"] for sid in s["steps"]} <= set(labels)
+    assert e["metric"]["exact"].startswith("Of users who signed up")
+
+
+def test_free_october_run_reaches_the_same_reading(client, events):
+    e = client.post("/api/investigations", json={"question": OCTOBER}).json()["explanation"]
+    assert e["likely"]["kind"] == "segment_mix" and "Individual accounts went from" in e["likely"]["text"]
+    assert "actually rose" in e["likely"]["text"]
+
+
+def test_readable_layer_is_not_written_to_the_audit_log(client, events):
+    run = client.post("/api/investigations", json={"question": OCTOBER}).json()
+    saved = audit.get(run["id"])
+    assert "explanation" not in saved and "withheld_sentences" not in saved
+    assert saved["findings"] == run["findings"]  # the original wording is still there for inspection
+    assert audit.verify()["ok"]
+
+
+@pytest.mark.parametrize("question", ["Why did CRM sync failures rise in July?", "Are dashboards slow in March?",
+                                      "Why did onboarding activation drop last month?", "Why did sign-ups change in October?"])
+def test_templates_hold_for_other_questions(client, events, question):
+    e = client.post("/api/investigations", json={"question": question}).json()["explanation"]
+    assert e["likely"]["text"] and e["changed"]["text"]
+    text = " ".join([e["changed"]["text"], e["likely"]["text"], *(s["text"] for s in e["support"]), *e["unknowns"]])
+    assert "-0.0" not in text and "−0.0" not in text and "None" not in text and "nan" not in text.lower()
+    assert all(s["label"].startswith("See ") for s in e["steps"].values())
+
+
+def test_a_measure_gist_does_not_track_is_said_plainly(client, events):
+    e = client.post("/api/investigations", json={"question": "Why did revenue fall in May?"}).json()["explanation"]
+    assert e["likely"] is None and "doesn't track" in e["changed"]["text"]
+
+
+def test_withheld_reason_quotes_the_sentence_and_spots_negation():
+    block = {"report": None, "raw": '{"summary": "The data does not prove a product change. The root cause is the release."}'}
+    found = explain.withheld_reason(block)
+    assert {"text": "The data does not prove a product change", "negated": True} in found
+    assert {"text": "The root cause is the release", "negated": False} in found
+    assert explain.withheld_reason({"report": {"summary": "ok"}, "raw": "x"}) == []
+
+
+def test_group_names_and_disagreement():
+    members = [{"category": "Account access", "feature": "password reset"}] * 3 + [{"category": "Unclear", "feature": "unspecified"}]
+    assert explain.group_title(members) == "Account access: password reset"
+    assert explain.group_title([{"category": "Unclear", "feature": "unspecified"}]) == "Mixed or unclear reports"
+    assert explain.agreement({"Negative": 1, "Positive": 2}) == "Not everyone agrees: of these records, 1 negative and 2 positive."
+    assert explain.agreement({"Negative": 3, "Mixed": 1}) is None
+
+
+def test_every_priority_says_why_it_ranks_where_it_does(client):
+    rows = client.get("/api/priorities").json()["rows"]
+    assert rows[0]["why"].startswith(f"Ranks 1 of {len(rows)}, with a score of")
+    assert all(r["why"].startswith(f"Ranks {r['rank']} of") for r in rows)
+    assert all(r["name"] for r in rows)
+    assert "sits below number 1" in rows[1]["why"]
+
+
+def test_ask_overview_counts_what_was_found_and_flags_disagreement():
+    class Hit(dict):
+        __getattr__ = dict.get
+
+    class DB:
+        def execute(self, _sql, ids):
+            labels = {"FB-1": "Positive", "FB-2": "Negative", "FB-3": "Positive"}
+            return type("Rows", (), {"fetchall": lambda _self: [(i, labels[i]) for i in ids if i in labels]})()
+
+    hits = [Hit(source_id=i, kind="feedback", source_date="2025-09-0" + i[-1], product_area="Dashboard",
+                title=f"Feedback {i}", content=f"Text {i}.", snippet=f"Text {i}.") for i in ("FB-1", "FB-2", "FB-3")]
+    out = explain.ask_overview(DB(), "sources_only", hits)
+    assert out["text"].startswith("Gist found 3 sources")
+    assert "don't agree: 2 labelled positive and 1 labelled negative" in out["text"]
+    assert out["sentiment"] == {"FB-1": "Positive", "FB-2": "Negative", "FB-3": "Positive"}
+
+
+def test_a_prompt_update_does_not_mark_saved_experiment_drafts_out_of_date():
+    from app import experiments as ex
+    data = {"opportunity_id": "OPP-1", "quotes": ["a"]}
+    old = ex.input_hash(data, "exp-v1")
+    assert old != ex.input_hash(data) and old == ex.input_hash(data, "exp-v1")

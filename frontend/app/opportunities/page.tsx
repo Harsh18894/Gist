@@ -7,7 +7,7 @@ import { apiGet, areas, OpportunityDetail, OpportunityList, OpportunitySummary }
 import { MonthBars } from "@/components/charts";
 import { Dialog } from "@/components/dialog";
 import { ErrorState, Loading } from "@/components/states";
-import { buttonClass, Id, Meta, Notice, PageHeader, SearchField, Select, severityTone, Status, TrendMark } from "@/components/ui";
+import { buttonClass, Id, Meta, Notice, PageHeader, SearchField, Select, sentimentTone, severityTone, Status, TrendMark } from "@/components/ui";
 
 const SORTS = {
   evidence: { label: "Most evidence", key: (o: OpportunitySummary) => o.frequency.records },
@@ -26,18 +26,20 @@ function Checklist({ checks, rubric }: { checks: Record<string, boolean>; rubric
 }
 
 function Dots({ points }: { points: number }) {
-  return <span className="inline-flex items-center gap-1.5" title={`${points} of 4 evidence checks met`}>
+  return <span className="inline-flex items-center gap-1.5" title="Evidence checks: one product area, tightly grouped, a support ticket links to it, and 5 or more records. Open it to see which are met.">
     <span className="inline-flex gap-0.5" aria-hidden="true">{[0, 1, 2, 3].map(i => <span key={i} className={`h-1.5 w-3 rounded-[1px] ${i < points ? "bg-accent" : "bg-line-strong"}`}/>)}</span>
-    <span className="num">{points}/4 checks</span></span>;
+    <span className="num">evidence {points} of 4 checks</span></span>;
 }
 
 function Row({ o, onOpen }: { o: OpportunitySummary; onOpen: () => void }) {
   return <li>
     <button type="button" onClick={onOpen} className="group grid w-full gap-x-6 gap-y-3 px-4 py-4 text-left transition-colors duration-fast hover:bg-sunken/60 sm:px-5 md:grid-cols-[minmax(0,1fr)_auto]">
       <span className="min-w-0">
-        <q className="voice block text-[1.0625rem] leading-7 group-hover:text-accent">{o.problem}</q>
+        <span className="block text-base font-medium leading-6 text-ink group-hover:text-accent">{o.name}</span>
+        <q className="voice mt-0.5 line-clamp-2 block text-[0.975rem] leading-6 text-ink-2">{o.problem}</q>
         <Meta className="mt-1.5" items={[<Id key="id">{o.id}</Id>, Object.keys(o.areas)[0], <TrendMark key="t" trend={o.trend.label} recent={o.trend.recent_90_days} prior={o.trend.prior_90_days}/>,
           Object.keys(o.segments).slice(0, 2).join(", "), <Dots key="d" points={o.confidence.points}/>,
+          o.agreement && <span key="ag" className="text-caution">records disagree</span>,
           o.product_context.length > 0 && <span key="doc" className="inline-flex items-center gap-1"><FileText size={12} aria-hidden="true"/>{o.product_context.map(d => d.id).join(", ")}</span>]}/>
       </span>
       <span className="flex items-center gap-5 md:justify-end">
@@ -85,7 +87,7 @@ export default function Opportunities() {
     const needle = filter.trim().toLowerCase();
     return (data?.opportunities ?? [])
       .filter(o => !area || Object.keys(o.areas)[0] === area)
-      .filter(o => !needle || `${o.title} ${o.problem}`.toLowerCase().includes(needle))
+      .filter(o => !needle || `${o.name} ${o.title} ${o.problem}`.toLowerCase().includes(needle))
       .sort((a, b) => SORTS[sort].key(b) - SORTS[sort].key(a) || a.id.localeCompare(b.id));
   }, [data, area, filter, sort]);
 
@@ -97,7 +99,7 @@ export default function Opportunities() {
   const linked = data ? data.total_tickets - data.unlinked_tickets : 0;
 
   return <>
-    <PageHeader title="Opportunities" lede="Each recurring problem, turned into evidence you can discuss: who is affected, how often, what support saw, and what is still unknown."
+    <PageHeader title="Opportunities" lede="One card per recurring problem, with the evidence you’d bring to a discussion: who raised it, how often, what support saw, and what is still unknown. Nothing here is a recommendation."
       actions={<Link href="/priorities" className={buttonClass("secondary", "md")}>Prioritize<ArrowRight size={15}/></Link>}/>
 
     {error ? <ErrorState message={error} retry={() => { setError(""); reload(); }}/> : !data ? <Loading label="Building opportunities…" rows={8}/> : <>
@@ -120,16 +122,18 @@ export default function Opportunities() {
 
     <Dialog open={Boolean(detail || opening)} onClose={close} size="lg"
       kicker={(detail ?? opening) && <><Id>{(detail ?? opening)!.id}</Id> · {Object.keys((detail ?? opening)!.areas).join(", ")}{detail && <> · from sub-theme <Id>{detail.sub_theme_id}</Id></>}</>}
-      title={<q className="voice">{(detail ?? opening)?.problem}</q>}
+      title={(detail ?? opening)?.name}
       footer={detail && <div className="flex flex-wrap gap-2">
         <Link href="/priorities" className={buttonClass("primary", "sm")}>Score in Priorities<ArrowRight size={14}/></Link>
         <Link href="/experiments" className={buttonClass("secondary", "sm")}>Experiment ideas</Link></div>}>
       {!detail ? <Loading label="Loading evidence…" rows={6}/> : <div className="space-y-8">
-        <p className="-mt-2 text-xs text-ink-3">Group terms: {detail.title}</p>
+        <q className="voice -mt-2 block text-[1.0625rem] leading-7">{detail.problem}</q>
+        <p className="-mt-6 text-xs text-ink-3">Named after the issue category recorded on most of its records. Example above is one record, word for word. Words the group shares: {detail.title}.</p>
+        {detail.agreement && <Notice tone="caution" title="The records disagree">{detail.agreement} Every record, with its sentiment, is listed under “All supporting feedback” below.</Notice>}
         <div className="grid gap-6 border-y border-line py-5 sm:grid-cols-3 sm:divide-x sm:divide-line [&>*]:sm:pl-6 [&>*:first-child]:sm:pl-0">
           <Block title="Frequency"><p className="num font-serif text-[1.75rem] leading-8">{detail.frequency.records}</p>
             <p className="mt-1 text-xs text-ink-2">records mainly about this ({pct(detail.frequency.share_of_feedback)} of feedback) · {detail.evidence.distinct_wordings} distinct wordings{detail.evidence.also_mentioned_in ? ` · ${detail.evidence.also_mentioned_in} more also mention it` : ""}</p></Block>
-          <Block title="Severity proxy"><p className="num font-serif text-[1.75rem] leading-8">{pct(detail.severity_proxy.negative_share)} <span className="font-sans text-xs text-ink-3">negative</span></p>
+          <Block title="How negative"><p className="num font-serif text-[1.75rem] leading-8">{pct(detail.severity_proxy.negative_share)} <span className="font-sans text-xs text-ink-3">negative</span></p>
             <p className="mt-1 text-xs text-ink-2">Tickets: {Object.entries(detail.severity_proxy.tickets_by_severity).map(([k, v]) => `${v} ${k}`).join(", ") || "none linked"}</p>
             <p className="mt-1 text-2xs text-ink-3">{detail.severity_proxy.note}</p></Block>
           <Block title="Over time"><div className="mb-2"><TrendMark trend={detail.trend.label} recent={detail.trend.recent_90_days} prior={detail.trend.prior_90_days}/></div>
@@ -138,7 +142,7 @@ export default function Opportunities() {
 
         <div className="grid gap-8 sm:grid-cols-2">
           <Block title="Who is affected"><ul className="divide-y divide-line text-sm">{Object.entries(detail.segments).map(([k, v]) => <li key={k} className="flex justify-between py-1.5"><span className="text-ink-2">{k}</span><span className="num font-medium">{v}</span></li>)}</ul></Block>
-          <Block title="Evidence checklist"><p className="mb-3 text-xs text-ink-3">A transparent checklist, not a validated confidence score.</p><Checklist checks={detail.confidence.checks} rubric={detail.confidence_rubric}/></Block>
+          <Block title="How solid the evidence is"><p className="mb-3 text-xs text-ink-3">{detail.confidence.points} of 4 checks met. A simple checklist, not a probability.</p><Checklist checks={detail.confidence.checks} rubric={detail.confidence_rubric}/></Block>
         </div>
 
         <Block title="Customers in their own words">
@@ -167,7 +171,9 @@ export default function Opportunities() {
         </details>
         <details className="group border-t border-line pt-4">
           <summary className="flex min-h-10 cursor-pointer list-none items-center gap-2 text-sm font-medium [&::-webkit-details-marker]:hidden"><ChevronRight size={14} className="text-ink-3 transition-transform group-open:rotate-90"/>All supporting feedback <span className="num text-ink-3">({detail.evidence.feedback.length})</span></summary>
-          <ul className="mt-1 divide-y divide-line">{detail.evidence.feedback.map(f => <li key={f.id} className="py-2.5"><p className="voice text-[0.975rem] leading-6">{f.text}</p><Link href={`/evidence?q=${encodeURIComponent(f.id)}`} className="hover:underline" aria-label={`${f.id}: see where this record is used`}><Id>{f.id}</Id></Link></li>)}</ul>
+          <ul className="mt-1 divide-y divide-line">{detail.evidence.feedback.map(f => <li key={f.id} className="py-2.5"><p className="voice text-[0.975rem] leading-6">{f.text}</p>
+            <Meta className="mt-0.5" items={[<Link key="id" href={`/evidence?q=${encodeURIComponent(f.id)}`} className="hover:underline" aria-label={`${f.id}: see where this record is used`}><Id>{f.id}</Id></Link>,
+              f.sentiment && <Status key="s" tone={sentimentTone(f.sentiment)}>{f.sentiment}</Status>]}/></li>)}</ul>
         </details>
       </div>}
     </Dialog>

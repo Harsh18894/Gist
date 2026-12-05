@@ -19,7 +19,7 @@ from .opportunities import build
 from .priorities import dataset_key
 from .rag.evidence import unsupported_numbers
 
-PROMPT_VERSION = "exp-v1"
+PROMPT_VERSION = "exp-v2"   # v2 (2026-12-05): plain-language rules 7-9; not yet run against the review set
 GENERATED_DIR = ROOT / "backend" / "generated"
 DESIGN_TYPES = ("A/B test", "Staged rollout with holdout", "Usability study", "Fake-door test", "Customer interviews")
 QUOTES, QUOTE_CHARS, DOC_CHARS = 5, 300, 600
@@ -46,6 +46,9 @@ Return only one JSON object with these keys:
  "experiment_design": {{"type": "...", "description": "two or three sentences"}},
  "risks": ["..."],
  "assumptions_to_validate": ["..."]}}
+7. Write for a product manager in plain, everyday words. If you need a product term, say what it means in a few words.
+8. Name what each metric counts and among whom (for example "share of new sign-ups who create a first task within 7 days"), never a bare metric name.
+9. If the quotes disagree (some customers like the current behaviour), say so in risks or assumptions_to_validate.
 Use 1-3 guardrails, 1-3 risks, 1-4 assumptions. Keep every string under 400 characters."""
 
 
@@ -66,19 +69,26 @@ def payload(db: sqlite3.Connection, card: dict) -> dict:
             "documents": docs}
 
 
-def input_hash(data: dict) -> str:
-    return hashlib.sha256(json.dumps({"prompt": PROMPT_VERSION, "payload": data}, sort_keys=True).encode()).hexdigest()
+def input_hash(data: dict, prompt_version: str = PROMPT_VERSION) -> str:
+    """Hash of the evidence a draft was made from. A saved draft is compared under its own prompt version, so a
+    prompt update doesn't mark it out of date: only changed evidence does (the UI says exactly that)."""
+    return hashlib.sha256(json.dumps({"prompt": prompt_version, "payload": data}, sort_keys=True).encode()).hexdigest()
 
 
 def facts(card: dict) -> dict:
     segments = ", ".join(f"{k} ({v})" for k, v in card["segments"].items())
+    extra = sum(card["segments"].values()) - card["frequency"]["records"]
+    if extra > 0:  # the counts include records that mention this problem alongside another one
+        segments += f". These counts include {extra} record{'s' if extra != 1 else ''} that also mention{'s' if extra == 1 else ''} another problem"
     area = next(iter(card["areas"]), "unknown area")
-    return {"problem_statement": (f"{card['frequency']['records']} feedback records in {area} "
-                                  f"({round(card['severity_proxy']['negative_share'] * 100)}% negative) describe: “{card['problem']}”"),
+    return {"problem_statement": (f"{card['frequency']['records']} feedback records in {area}, "
+                                  f"{round(card['severity_proxy']['negative_share'] * 100)}% of them negative. "
+                                  f"A typical one, word for word: “{card['problem']}”"),
             "affected_segments": card["segments"], "affected_segments_text": segments, "product_area": card["areas"],
             "baseline": {"records_last_90_days": card["trend"]["recent_90_days"], "records_prior_90_days": card["trend"]["prior_90_days"],
                          "trend": card["trend"]["label"], "linked_tickets": len(card["evidence"]["linked_tickets"]),
-                         "note": "Feedback volume is a proxy. Product usage baselines (activation, conversion) are not in the data."},
+                         "note": "The number of feedback records stands in for how many people are affected. Product-usage numbers such as activation "
+                                 "are in a separate dataset (used by Investigate) that isn't linked to these records, so there is no usage baseline here."},
             "documents": [{"id": d["id"], "title": d["title"], "kind": d["kind"]} for d in card["product_context"]]}
 
 
@@ -155,13 +165,14 @@ def experiments(db: sqlite3.Connection) -> dict:
         saved = store["drafts"].get(card["id"])
         if not saved:
             status, suggestion, problems = "not_generated", None, []
-        elif saved.get("dataset_key") != key or saved.get("input_hash") != input_hash(data):
+        elif saved.get("dataset_key") != key or saved.get("input_hash") != input_hash(data, saved.get("prompt_version", PROMPT_VERSION)):
             status, suggestion, problems = "stale", None, []
         elif saved.get("problems"):
             status, suggestion, problems = "failed_checks", None, saved["problems"]
         else:
             status, suggestion, problems = "draft", saved["draft"], []
-        rows.append({"opportunity_id": card["id"], "title": card["title"], "area": next(iter(card["areas"]), None),
+        rows.append({"opportunity_id": card["id"], "title": card["title"], "name": card.get("name", card["title"]),
+                     "area": next(iter(card["areas"]), None),
                      "facts": facts(card), "status": status, "problems": problems,
                      "suggestion": suggestion and {"label": LABEL, **suggestion},
                      "generation": saved and {k: saved.get(k) for k in ("model", "prompt_version", "generated_at")}})

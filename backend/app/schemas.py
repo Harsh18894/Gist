@@ -98,6 +98,8 @@ class AskResponse(BaseModel):
     input_tokens: int
     output_tokens: int
     estimated_cost_usd: float
+    overview: str | None = None          # what the shown sources are, written by fixed templates (no AI)
+    source_sentiment: dict[str, str] = Field(default_factory=dict)
 
 
 class SourceDetail(BaseModel):
@@ -266,6 +268,8 @@ class SubTheme(BaseModel):
     id: str
     theme_id: str
     label: str
+    name: str = ""
+    agreement: str | None = None
     top_terms: list[str]
     size: int
     secondary_members: int

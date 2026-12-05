@@ -20,15 +20,17 @@ function ScoreBar({ value }: { value: number }) {
 }
 
 function Breakdown({ row }: { row: PriorityRow }) {
-  return <div className="grid gap-6 md:grid-cols-[1.5fr_1fr]">
+  return <>
+  <p className="mb-5 text-sm leading-6 text-ink"><span className="font-semibold">Why it ranks here. </span>{row.why}</p>
+  <div className="grid gap-6 md:grid-cols-[1.5fr_1fr]">
     <div className="scroll-x">
       <table className="w-full min-w-[30rem] text-left text-xs">
-        <caption className="eyebrow mb-2 text-left">Measured from stored data</caption>
-        <thead className="text-ink-3"><tr className="border-b border-line"><th className="py-1.5 pr-3 font-medium">Part</th><th className="pr-3 font-medium">Raw</th><th className="pr-3 font-medium">Score</th><th className="pr-3 font-medium">Weight</th><th className="text-right font-medium">Adds</th></tr></thead>
+        <caption className="eyebrow mb-2 text-left">From the records (counted, not estimated)</caption>
+        <thead className="text-ink-3"><tr className="border-b border-line"><th className="py-1.5 pr-3 font-medium">Part</th><th className="pr-3 font-medium">Count</th><th className="pr-3 font-medium">Score 0–100</th><th className="pr-3 font-medium">Weight</th><th className="text-right font-medium">Adds to score</th></tr></thead>
         <tbody className="divide-y divide-line">{row.measured.map(p => <tr key={p.part} className="align-top">
           <td className="py-2 pr-3"><span className="text-ink">{p.label}</span><span className="block text-2xs text-ink-3">{p.source}</span></td>
           <td className="num py-2 pr-3">{p.scaling === "share" ? `${Math.round(p.raw * 100)}%` : p.raw}</td>
-          <td className="num py-2 pr-3">{fmt(p.score)}<span className="block text-2xs text-ink-3">{p.scaling === "rank" ? "rank vs others" : "the share itself"}</span></td>
+          <td className="num py-2 pr-3">{fmt(p.score)}<span className="block text-2xs text-ink-3">{p.scaling === "rank" ? "ranked against the others" : "the share itself"}</span></td>
           <td className="num py-2 pr-3">{p.weight}</td>
           <td className="num py-2 text-right font-medium">{fmt(p.contribution)}</td></tr>)}
           <tr className="border-t border-line-strong"><td colSpan={4} className="py-2 pr-3 text-right font-medium">Evidence score</td><td className="num py-2 text-right font-semibold">{fmt(row.evidence_score)}</td></tr>
@@ -36,13 +38,13 @@ function Breakdown({ row }: { row: PriorityRow }) {
       </table>
     </div>
     <div className="text-xs leading-6 text-ink-2">
-      <p className="eyebrow mb-2">Your estimates</p>
-      <p>Strategic relevance: <span className="font-medium text-ink">{row.estimates.strategic ?? "not rated"}</span> (× {row.estimates.strategic_multiplier})</p>
-      <p>Effort: <span className="font-medium text-ink">{row.estimates.effort ?? "not entered"}</span>{row.estimates.effort_points ? ` (${row.estimates.effort_points} points)` : ""}</p>
+      <p className="eyebrow mb-2">Someone’s estimate (not from the records)</p>
+      <p>Strategic relevance: <span className="font-medium text-ink">{row.estimates.strategic ?? "not rated yet"}</span> (× {row.estimates.strategic_multiplier}{row.estimates.strategic ? "" : ", no effect"})</p>
+      <p>Effort: <span className="font-medium text-ink">{row.estimates.effort ?? "not entered yet"}</span>{row.estimates.effort_points ? ` (${row.estimates.effort_points} points)` : ""}</p>
       <p className="num mt-2 rounded bg-sunken px-2.5 py-1.5 font-mono text-2xs text-ink">priority = {fmt(row.evidence_score)} × {row.estimates.strategic_multiplier} = {fmt(row.priority)}</p>
-      <Link href={`/opportunities?open=${encodeURIComponent(row.opportunity_id)}`} className="link mt-3 inline-flex items-center gap-1 text-xs">See the evidence for {row.opportunity_id}<ArrowRight size={12}/></Link>
+      <Link href={`/opportunities?open=${encodeURIComponent(row.opportunity_id)}`} className="link mt-3 inline-flex items-center gap-1 text-xs">Read the records behind it<ArrowRight size={12}/></Link>
     </div>
-  </div>;
+  </div></>;
 }
 
 function NoteEditor({ row, value, onChange, onSave }: { row: PriorityRow; value: string; onChange: (v: string) => void; onSave: () => void }) {
@@ -106,7 +108,7 @@ export default function Priorities() {
     onSave={() => saveInput(row, { note: notes[row.opportunity_id] ?? row.estimates.note ?? null })}/>;
 
   return <>
-    <PageHeader title="Priorities" lede="A transparent, editable score. Measured parts come from the data; strategic relevance and effort are your estimates and only count once you enter them."
+    <PageHeader title="Priorities" lede="Which problems have the strongest evidence, and why. The evidence score is counted from the records. Strategic relevance and effort are someone’s estimates: they change the order only once entered. Select a row to see why it ranks where it does."
       actions={<Link href="/experiments" className={buttonClass("secondary", "md")}>Experiments<ArrowRight size={15}/></Link>}/>
 
     <div className="mb-8 space-y-3">
@@ -137,6 +139,9 @@ export default function Priorities() {
       </div>
     </details>
 
+    {(() => { const rated = data.rows.filter(r => r.estimates.strategic || r.estimates.effort).length;
+      return <p className="mb-3 text-sm text-ink-2">{rated === 0 ? "No estimates have been entered yet, so this order comes entirely from the records."
+        : `${rated} of ${data.rows.length} opportunities include someone’s estimate; the rest are ranked on the records alone.`}</p>; })()}
     <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
       <h2 className="text-base font-semibold">Ranked opportunities <span className="num font-normal text-ink-3">· {rows.length}</span></h2>
       <Select aria-label="Order by" value={sort} onChange={e => setSort(e.target.value as SortKey)} className="h-9 w-auto text-sm">
@@ -148,10 +153,10 @@ export default function Priorities() {
       <table className="w-full text-left text-sm">
         <thead className="border-b border-line bg-sunken/50 text-xs text-ink-3">
           <tr><th className="py-2.5 pl-5 pr-2 font-medium">#</th><th className="pr-4 font-medium">Opportunity</th>
-            <th className="pr-4 font-medium">Evidence <span className="block font-normal">measured</span></th>
-            <th className="pr-3 font-medium">Strategic <span className="block font-normal">your estimate</span></th>
-            <th className="pr-4 font-medium">Priority</th>
-            <th className="pr-3 font-medium">Effort <span className="block font-normal">your estimate</span></th><th className="pr-5 text-right font-medium">Per effort pt</th></tr>
+            <th className="pr-4 font-medium">Evidence score <span className="block font-normal">from the records</span></th>
+            <th className="pr-3 font-medium">Strategic relevance <span className="block font-normal">someone’s estimate</span></th>
+            <th className="pr-4 font-medium">Priority <span className="block font-normal">evidence × strategic</span></th>
+            <th className="pr-3 font-medium">Effort <span className="block font-normal">someone’s estimate</span></th><th className="pr-5 text-right font-medium">Priority per <span className="block font-normal">effort point</span></th></tr>
         </thead>
         <tbody className="divide-y divide-line">{rows.map(row => {
           const open = expanded === row.opportunity_id;
@@ -160,7 +165,7 @@ export default function Priorities() {
               <td className="num py-3 pl-5 pr-2 text-ink-3">{row.rank}</td>
               <td className="py-3 pr-4"><button type="button" aria-expanded={open} onClick={() => setExpanded(open ? null : row.opportunity_id)} className="flex items-start gap-1.5 text-left">
                 <ChevronDown size={15} className={cx("mt-1 shrink-0 text-ink-3 transition-transform duration-fast", !open && "-rotate-90")} aria-hidden="true"/>
-                <span><q className="voice line-clamp-2 text-[0.975rem] leading-6">{row.problem}</q><span className="text-xs text-ink-3"><Id>{row.opportunity_id}</Id> · {row.area}{row.estimates.note ? " · has note" : ""}</span></span></button></td>
+                <span><span className="block font-medium text-ink">{row.name}</span><q className="voice line-clamp-1 text-[0.95rem] leading-6 text-ink-2">{row.problem}</q><span className="block text-xs text-ink-3"><Id>{row.opportunity_id}</Id> · {row.area}{row.estimates.note ? " · has note" : ""} · <span className="text-accent">why it ranks here</span></span></span></button></td>
               <td className="py-3 pr-4"><ScoreBar value={row.evidence_score}/></td>
               <td className="py-3 pr-3">{strategicSelect(row, "w-40")}</td>
               <td className="num py-3 pr-4 text-base font-semibold">{fmt(row.priority)}</td>
@@ -180,7 +185,8 @@ export default function Priorities() {
         <div className="flex items-start gap-3">
           <span className="num mt-0.5 w-5 shrink-0 text-sm text-ink-3">{row.rank}</span>
           <div className="min-w-0 flex-1">
-            <q className="voice block text-[0.975rem] leading-6">{row.problem}</q>
+            <p className="font-medium text-ink">{row.name}</p>
+            <q className="voice block text-[0.95rem] leading-6 text-ink-2">{row.problem}</q>
             <p className="mt-0.5 text-xs text-ink-3"><Id>{row.opportunity_id}</Id> · {row.area}</p>
           </div>
           <div className="num text-right"><span className="block text-lg font-semibold leading-6">{fmt(row.priority)}</span><span className="text-2xs text-ink-3">priority</span></div>
@@ -191,7 +197,7 @@ export default function Priorities() {
         </div>
         <div className="ml-8 mt-2 flex items-center justify-between text-xs text-ink-2">
           <span>Evidence <span className="num font-medium text-ink">{fmt(row.evidence_score)}</span> · per effort pt <span className="num font-medium text-ink">{row.priority_per_effort_point === null ? "—" : fmt(row.priority_per_effort_point)}</span></span>
-          <button type="button" aria-expanded={open} onClick={() => setExpanded(open ? null : row.opportunity_id)} className="flex h-9 items-center gap-1 font-medium text-accent">{open ? "Less" : "Breakdown"}<ChevronDown size={14} className={cx("transition-transform", open && "rotate-180")}/></button>
+          <button type="button" aria-expanded={open} onClick={() => setExpanded(open ? null : row.opportunity_id)} className="flex h-9 items-center gap-1 font-medium text-accent">{open ? "Less" : "Why it ranks here"}<ChevronDown size={14} className={cx("transition-transform", open && "rotate-180")}/></button>
         </div>
         {open && <div className="ml-8 mt-3 border-t border-line pt-4"><Breakdown row={row}/>{note(row)}</div>}
       </li>;

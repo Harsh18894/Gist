@@ -6,8 +6,9 @@ import { ChevronDown } from "lucide-react";
 import { apiGet, areas, EvidenceItem, EvidencePage, query, segments, SourceDetail } from "@/lib/api";
 import { ErrorState, Loading } from "@/components/states";
 import { Button, EmptyState, Field, Id, Meta, Notice, PageHeader, Pagination, Panel, SearchField, Select, Status } from "@/components/ui";
+import { TicketText, ticketTitle } from "@/components/ticket";
 
-const KINDS: Record<string, string> = { feedback: "Feedback", support_ticket: "Support ticket", prd: "PRD", release_note: "Release note" };
+const KINDS: Record<string, string> = { feedback: "Feedback", support_ticket: "Support ticket", prd: "Product doc (PRD)", release_note: "Release note" };
 const ROLE: Record<string, string> = {
   opportunity_evidence: "main evidence", secondary_mention: "also mentioned", linked_ticket: "linked ticket", product_context: "product context",
 };
@@ -28,6 +29,7 @@ function SourceText({ id }: { id: string }) {
   }, [id]);
   if (error) return <p className="text-sm text-signal">{error}</p>;
   if (!source) return <Loading label="Loading the original text…" rows={2}/>;
+  if (source.kind === "support_ticket") return <TicketText text={source.content}/>;
   return <p className="voice max-w-prose whitespace-pre-wrap text-[0.975rem] leading-7">{source.content}</p>;
 }
 
@@ -40,7 +42,7 @@ function Row({ item }: { item: EvidenceItem }) {
         <ChevronDown size={16} className="mt-1 shrink-0 text-ink-3 transition-transform duration-fast group-open:rotate-180" aria-hidden="true"/>
         <span className="min-w-0 flex-1">
           <span className={item.kind === "feedback" ? "voice block text-[0.975rem] leading-6 text-ink" : "block text-sm font-medium text-ink"}>
-            {item.kind === "feedback" ? item.snippet : item.title}</span>
+            {item.kind === "feedback" ? item.snippet : item.kind === "support_ticket" ? ticketTitle(item.title) : item.title}</span>
           <Meta className="mt-1" items={[<Status key="s" tone={tone(item.status)}>{item.status_label}</Status>, KINDS[item.kind], item.segment, item.product_area, item.date]}/>
         </span>
         <Id className="mt-0.5 hidden sm:block">{item.id}</Id>
@@ -97,7 +99,7 @@ export default function EvidenceExplorer() {
   const counts = data?.status_counts ?? {};
 
   return <>
-    <PageHeader title="Evidence explorer" lede="Search every source Gist has indexed (feedback, support tickets, PRDs and release notes) and see where each one is used."/>
+    <PageHeader title="Evidence explorer" lede="Every record Gist can search: customer feedback, support tickets, product requirement documents (PRDs) and release notes. Open one to read it word for word and see which opportunities use it."/>
 
     <div className="mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_1fr_1.4fr]">
       <SearchField value={text} onChange={setText} label="Search sources" placeholder="Words or a record ID"/>

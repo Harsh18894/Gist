@@ -23,6 +23,8 @@ export interface AskResult {
   answer: string; status: "answered" | "partial" | "sources_only" | "insufficient_evidence";
   mode: "demo" | "openai"; citations: SearchHit[]; retrieved_sources: SearchHit[]; latency_ms: number;
   input_tokens: number; output_tokens: number; estimated_cost_usd: number;
+  /** What the shown sources are, counted from the records (no AI). */
+  overview?: string | null; source_sentiment?: Record<string, string>;
 }
 export interface SourceDetail {
   id: string; title: string; kind: string; path: string; source_date: string | null;
@@ -42,9 +44,9 @@ export class ApiError extends Error {
 }
 
 function fallbackMessage(status: number): string {
-  if (status === 404) return "Not found.";
-  if (status >= 500) return `The Gist API failed (HTTP ${status}). Check the API logs.`;
-  return `The Gist API rejected the request (HTTP ${status}).`;
+  if (status === 404) return "Gist couldn’t find that. It may have been removed, or the link may be wrong.";
+  if (status >= 500) return `Something went wrong on Gist’s server (HTTP ${status}). Try again; if it keeps happening, check the API logs.`;
+  return `Gist’s server refused the request (HTTP ${status}).`;
 }
 
 async function request<T>(path: string, init: RequestInit): Promise<T> {
@@ -58,7 +60,7 @@ async function request<T>(path: string, init: RequestInit): Promise<T> {
   } catch (error) {
     // Aborts are expected on navigation; pages ignore them by name.
     if (error instanceof DOMException && error.name === "AbortError") throw error;
-    throw new ApiError(0, "unreachable", `Gist could not reach the API at ${base}. Check that it is running.`);
+    throw new ApiError(0, "unreachable", `Gist couldn’t reach its data server (${base}). If it has been idle, it can take up to a minute to wake up, so try again shortly. If you run Gist yourself, check that the API is running.`);
   }
   if (!response.ok) {
     const payload = await response.json().catch(() => null) as { error?: { code?: string; message?: string } } | null;
@@ -124,7 +126,7 @@ export type Trend = "new" | "rising" | "falling" | "steady";
 export interface IssueRecord { id: string; text: string; date: string; segment: string; area: string; sentiment: string; category: string }
 export interface IssueMember extends IssueRecord { membership: "primary" | "secondary"; similarity: number; shared_terms: string[] }
 export interface SubTheme {
-  id: string; theme_id: string; label: string; top_terms: string[]; size: number; secondary_members: number; distinct_texts: number;
+  id: string; theme_id: string; label: string; name: string; agreement: string | null; top_terms: string[]; size: number; secondary_members: number; distinct_texts: number;
   trend: Trend; recent_90_days: number; prior_90_days: number; first_date: string; last_date: string;
   segments: Record<string, number>; areas: Record<string, number>; sentiment: Record<string, number>; needs_triage: boolean;
   representatives: { id: string; text: string }[];
@@ -140,7 +142,7 @@ export interface IssueMap {
 export interface OpportunityCheck { check: string; rule: string }
 export interface ProductContext { id: string; title: string; kind: string; published: string; similarity: number; records_before?: number; records_after?: number }
 export interface OpportunitySummary {
-  id: string; sub_theme_id: string; theme_id: string; title: string; problem: string;
+  id: string; sub_theme_id: string; theme_id: string; title: string; name: string; agreement: string | null; sentiment: Record<string, number>; problem: string;
   evidence: { feedback_records: number; also_mentioned_in: number; distinct_wordings: number; linked_tickets: number };
   frequency: { records: number; also_mentioned_in: number; share_of_feedback: number };
   severity_proxy: { negative_share: number; linked_tickets: number; tickets_by_severity: Record<string, number>; note: string };
@@ -157,7 +159,7 @@ export interface OpportunityDetail extends Omit<OpportunitySummary, "evidence"> 
   quotes: { id: string; text: string }[]; assumptions: string[]; unknowns: string[];
   confidence_rubric: OpportunityCheck[]; interpretation: string;
   evidence: { feedback_records: number; also_mentioned_in: number; distinct_wordings: number;
-    feedback: { id: string; text: string }[];
+    feedback: { id: string; text: string; sentiment?: string }[];
     linked_tickets: { id: string; similarity: number; severity: string; status: string; subject: string; description: string }[] };
 }
 
@@ -167,7 +169,7 @@ export type Strategic = "low" | "medium" | "high";
 export type Effort = "S" | "M" | "L" | "XL";
 export interface MeasuredPart { part: PartKey; label: string; raw: number; score: number; weight: number; contribution: number; scaling: "rank" | "share"; source: string }
 export interface PriorityRow {
-  opportunity_id: string; title: string; problem: string; area: string | null; rank: number;
+  opportunity_id: string; title: string; name: string; why: string; problem: string; area: string | null; rank: number;
   measured: MeasuredPart[]; evidence_score: number; priority: number; priority_per_effort_point: number | null;
   estimates: { strategic: Strategic | null; strategic_multiplier: number; effort: Effort | null; effort_points: number | null; note: string | null; updated_at: string | null };
 }
@@ -186,7 +188,7 @@ export interface ExperimentSuggestion {
   experiment_design: { type: string; description: string }; risks: string[]; assumptions_to_validate: string[];
 }
 export interface Experiment {
-  opportunity_id: string; title: string; area: string | null; status: ExperimentStatus; problems: string[];
+  opportunity_id: string; title: string; name: string; area: string | null; status: ExperimentStatus; problems: string[];
   facts: { problem_statement: string; affected_segments: Record<string, number>; affected_segments_text: string; product_area: Record<string, number>;
     baseline: { records_last_90_days: number; records_prior_90_days: number; trend: Trend; linked_tickets: number; note: string };
     documents: { id: string; title: string; kind: string }[] };
@@ -218,6 +220,20 @@ export interface Investigation {
   plan: { intent?: string; window?: { from_date: string; to_date: string; label: string; baseline: string[] | null }; notes?: string[]; steps?: unknown[] };
   trace: InvestigationStep[]; results: Record<string, unknown>; checks: InvestigationCheck[]; findings: InvestigationFinding[];
   cost_usd: number; entry_hash: string; report: InvestigationReportBlock | null;
+  /** Plain-English reading built by the API from the saved numbers (fixed templates, no AI). */
+  explanation: PlainInvestigation;
+  /** For an AI report withheld by Gist's checks: the saved sentences that tripped the certainty check. */
+  withheld_sentences: { text: string; negated: boolean }[];
+}
+export interface PlainPoint { text: string; steps: string[]; against?: boolean }
+export interface PlainStep { label: string; tool: string; status: string; lines?: string[]; table?: { columns: string[]; rows: string[][] } | null; definition?: string | null }
+export interface PlainInvestigation {
+  question: string; compared: string | null;
+  metric: { key: string; name: string; define: string; exact: string | null } | null;
+  changed: PlainPoint | null; likely: (PlainPoint & { kind: string }) | null;
+  support: PlainPoint[]; ruled_out: PlainPoint[]; unknowns: string[]; next_checks: string[];
+  steps: Record<string, PlainStep>; checks: (InvestigationCheck & { label: string; plain: string })[];
+  explanation_types: Record<string, string>; glossary: Record<string, string>;
 }
 export type ExplanationType = "product_change" | "segment_mix" | "data_quality" | "volume_or_seasonality" | "unclear";
 export interface CitedItem { text: string; evidence: string[] }

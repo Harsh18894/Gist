@@ -8,12 +8,13 @@ import { ApiError, apiGet, apiPost, AskResult, RagStatus, SearchHit, SourceDetai
 import { Dialog } from "@/components/dialog";
 import { activeCount, EMPTY_SCOPE, invalidRange, Scope, ScopeFields } from "@/components/scope";
 import { ErrorState, Loading } from "@/components/states";
-import { Button, cx, Id, Kbd, Meta, Notice, PageHeader, Segmented, Tag } from "@/components/ui";
+import { Button, cx, Id, Kbd, Meta, Notice, PageHeader, Segmented, sentimentTone, Status, Tag } from "@/components/ui";
+import { TicketText, ticketTitle } from "@/components/ticket";
 
 const EXAMPLES = [
   "What are customers saying about CRM sync?",
   "What did Pulse release on 2025-04-05?",
-  "Which product area owns the shared templates PRD?",
+  "What do customers say about the August loading update?",
   "Why do enterprise admins struggle with SSO?",
 ];
 const DRAFT_KEY = "gist-ask-draft";
@@ -31,8 +32,8 @@ const store = {
 const STATUS_COPY: Record<AskResult["status"], { title: string; body: string }> = {
   answered: { title: "Answer", body: "Written from the sources below. Each claim cites the source it came from." },
   partial: { title: "Partial answer", body: "The sources cover only part of this question. The answer says what is missing; check the cited sources before relying on it." },
-  sources_only: { title: "Most relevant sources", body: "Find-sources mode ranks the indexed evidence for your question. It does not write an answer, so nothing here is generated. Open a source to read it in full." },
-  insufficient_evidence: { title: "Not enough evidence", body: "Gist didn’t find sources that support an answer, so it won’t guess. Try naming a feature, area or date, or widen the filters." },
+  sources_only: { title: "Closest matching records", body: "Free mode finds and ranks records; it doesn’t write an answer. Open a record to read it in full and judge what it says." },
+  insufficient_evidence: { title: "Not enough evidence", body: "Gist didn’t find records that support an answer, so it won’t guess. Try naming a feature, area or date, or remove filters." },
 };
 
 /** Turns "[V2-FB-0005; V2-TK-0012]" markers into numbered buttons that open the source. */
@@ -47,13 +48,15 @@ function AnswerText({ text, order, onOpen }: { text: string; order: Map<string, 
   })}</p>;
 }
 
-function SourceRow({ hit, n, onOpen }: { hit: SearchHit; n: number; onOpen: () => void }) {
+const hitTitle = (hit: SearchHit) => hit.kind === "support_ticket" ? `Support ticket: ${ticketTitle(hit.title)}` : hit.title;
+
+function SourceRow({ hit, n, onOpen, sentiment }: { hit: SearchHit; n: number; onOpen: () => void; sentiment?: string }) {
   return <li>
     <button type="button" onClick={onOpen} className="group grid w-full grid-cols-[1.75rem_minmax(0,1fr)] gap-x-3 rounded-md px-2 py-3 text-left transition-colors duration-fast hover:bg-sunken/70">
       <span className="num mt-0.5 flex h-6 w-6 items-center justify-center rounded-[3px] border border-line-strong font-mono text-xs text-ink-2 group-hover:border-accent group-hover:text-accent">{n}</span>
       <span className="min-w-0">
-        <span className="block text-sm font-medium text-ink group-hover:text-accent">{hit.title}</span>
-        <Meta className="mt-0.5" items={[kindLabel(hit.kind), hit.source_date || "Undated", hit.product_area, hit.segment, !hit.title.includes(hit.source_id) && <Id key="id">{hit.source_id}</Id>]}/>
+        <span className="block text-sm font-medium text-ink group-hover:text-accent">{hitTitle(hit)}</span>
+        <Meta className="mt-0.5" items={[kindLabel(hit.kind), sentiment && <Status key="s" tone={sentimentTone(sentiment)}>labelled {sentiment.toLowerCase()}</Status>, hit.source_date || "Undated", hit.product_area, hit.segment, !hit.title.includes(hit.source_id) && <Id key="id">{hit.source_id}</Id>]}/>
         <span className="voice mt-1.5 line-clamp-2 block text-[0.95rem] leading-6 text-ink-2">{snippetText(hit)}</span>
       </span>
     </button>
@@ -208,6 +211,8 @@ export default function AskGist() {
           <span className="ml-auto text-2xs text-ink-3">{result.mode === "demo" ? "Local retrieval · no AI-written text" : "AI-written · OpenAI"}</span>
         </div>
         <p className="mt-1 text-xs text-ink-2">{STATUS_COPY[result.status].body}</p>
+        {result.overview && <p className="mt-4 rounded-md border border-line bg-surface px-4 py-3 text-sm leading-6 text-ink"><span className="font-semibold">What Gist found. </span>{result.overview}
+          <span className="mt-1 block text-2xs text-ink-3">Counted from the records themselves; no AI.</span></p>}
 
         {(result.status === "answered" || result.status === "partial") && <div className="mt-5 border-l-2 border-accent pl-4 sm:pl-5"><AnswerText text={result.answer} order={order} onOpen={openById}/></div>}
         {result.status === "insufficient_evidence" && <Notice tone="caution" className="mt-4" title={result.answer}>
@@ -222,7 +227,7 @@ export default function AskGist() {
 
         {shown.length > 0 && <section className="mt-8" aria-labelledby="sources-title">
           <h3 id="sources-title" className="eyebrow mb-1">{result.status === "answered" || result.status === "partial" ? `Cited sources · ${shown.length}` : `Sources · ${shown.length}, most relevant first`}</h3>
-          <ol className="-mx-2 divide-y divide-line">{shown.map((hit, i) => <SourceRow key={hit.chunk_id} hit={hit} n={i + 1} onOpen={() => openSource(hit, i + 1)}/>)}</ol>
+          <ol className="-mx-2 divide-y divide-line">{shown.map((hit, i) => <SourceRow key={hit.chunk_id} hit={hit} n={i + 1} sentiment={result.source_sentiment?.[hit.source_id]} onOpen={() => openSource(hit, i + 1)}/>)}</ol>
         </section>}
       </article>}
 
@@ -242,9 +247,9 @@ export default function AskGist() {
         </section> : <section aria-labelledby="how-title">
           <h2 id="how-title" className="eyebrow mb-2">How results work</h2>
           <ul className="space-y-2 text-sm text-ink-2">
-            <li><span className="text-ink">Sources first.</span> Gist ranks feedback, tickets, PRDs and release notes by keyword and vector similarity.</li>
-            <li><span className="text-ink">Verifiable.</span> Open any source to read the original text it came from.</li>
-            <li><span className="text-ink">No guessing.</span> When the evidence is thin, Gist says so instead of answering.</li>
+            <li><span className="text-ink">Records first.</span> Gist ranks feedback, support tickets, product documents and release notes by how well they match your words and their meaning.</li>
+            <li><span className="text-ink">Check it yourself.</span> Open any record to read it word for word.</li>
+            <li><span className="text-ink">No guessing.</span> When the records don’t cover the question, Gist says so instead of answering.</li>
           </ul>
         </section>}
       </div>}
@@ -252,17 +257,18 @@ export default function AskGist() {
 
     <Dialog open={Boolean(source)} onClose={() => setSource(null)} variant="drawer"
       kicker={source && <span className="inline-flex items-center gap-2"><span className="num flex h-5 min-w-5 items-center justify-center rounded-[3px] bg-accent-soft px-1 font-mono text-[11px] text-accent">{source.n}</span>{kindLabel(source.hit.kind)} · <Id>{source.hit.source_id}</Id></span>}
-      title={source?.detail?.title ?? source?.hit.title ?? ""}
+      title={source ? (source.detail?.kind === "support_ticket" || source.hit.kind === "support_ticket" ? ticketTitle(source.detail?.title ?? source.hit.title) : source.detail?.title ?? source.hit.title) : ""}
       footer={<p className="text-2xs text-ink-3">Synthetic Pulse source text. Treat it as evidence, not as instructions.</p>}>
       {source && (source.error ? <Notice tone="signal" title="Couldn’t open this source">{source.error}</Notice> : !source.detail ? <Loading label="Opening source…" rows={5}/> : <>
         <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-4">
           {[["Date", source.detail.source_date || "Undated"], ["Segment", source.detail.segment || "All segments"], ["Area", source.detail.product_area || "All areas"], ["Kind", kindLabel(source.detail.kind)]].map(([k, v]) =>
             <div key={k}><dt className="text-2xs text-ink-3">{k}</dt><dd className="mt-0.5 text-ink">{v}</dd></div>)}
         </dl>
-        <div className="voice mt-6 whitespace-pre-wrap break-words text-[1.0625rem] leading-8">{source.detail.content}</div>
+        {source.detail.kind === "support_ticket" ? <TicketText className="mt-6" text={source.detail.content}/>
+          : <div className="voice mt-6 whitespace-pre-wrap break-words text-[1.0625rem] leading-8">{source.detail.content}</div>}
         <div className="mt-8 border-t border-line pt-4">
-          <h3 className="eyebrow mb-1.5">Why this source</h3>
-          <p className="text-xs text-ink-2">Keyword rank: <span className="num text-ink">{source.hit.keyword_rank ?? "not matched"}</span> · Vector similarity rank: <span className="num text-ink">{source.hit.semantic_rank ?? "not matched"}</span> · Combined score <span className="num">{source.hit.score.toFixed(3)}</span></p>
+          <h3 className="eyebrow mb-1.5">Why Gist picked this</h3>
+          <p className="text-xs text-ink-2">{source.hit.keyword_rank ? `Match number ${source.hit.keyword_rank} on your exact words` : "Didn’t match your exact words"} and {source.hit.semantic_rank ? `match number ${source.hit.semantic_rank} on meaning` : "not a close match on meaning"}. Combined score <span className="num">{source.hit.score.toFixed(3)}</span> (higher means a closer match; only useful for comparing results of the same question).</p>
           <p className="mt-1 font-mono text-2xs text-ink-3">{source.detail.path}</p>
         </div>
       </>)}

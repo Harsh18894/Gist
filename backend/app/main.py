@@ -11,7 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from . import analytics, evidence, experiments, issues, observability, opportunities, priorities, public
+from . import analytics, evidence, experiments, explain, issues, observability, opportunities, priorities, public
 from .investigate import audit as investigation_log, executor as investigation_executor
 from .config import cors_origin
 from .database import connection
@@ -125,8 +125,11 @@ async def gist_error(_request: Request, error: GistError) -> JSONResponse:
 
 
 @app.exception_handler(RequestValidationError)
-async def validation_error(_request: Request, _error: RequestValidationError) -> JSONResponse:
-    return JSONResponse(status_code=422, content={"error": {"code": "invalid_request", "message": "Check the supplied query parameters."}})
+async def validation_error(_request: Request, error: RequestValidationError) -> JSONResponse:
+    # Name the fields at fault so the message says what to fix; the values themselves are never echoed back.
+    fields = list(dict.fromkeys(str(e["loc"][-1]) for e in error.errors() if e.get("loc") and e["loc"][-1] != "body"))
+    named = f" Check {', '.join(fields)}." if fields else " Check what was sent."
+    return JSONResponse(status_code=422, content={"error": {"code": "invalid_request", "message": "Gist couldn't use this request." + named}})
 
 
 @app.get("/api/public/status")
@@ -248,6 +251,13 @@ def search(query: str = Query(min_length=3, max_length=500),
         return [citation(hit) for hit in hits]
 
 
+def _with_overview(db, result: AskResponse) -> AskResponse:
+    shown = result.citations if result.status in ("answered", "partial") else result.retrieved_sources
+    facts = explain.ask_overview(db, result.status, shown)
+    result.overview, result.source_sentiment = facts["text"], facts["sentiment"]
+    return result
+
+
 @app.post("/api/ask", response_model=AskResponse,
           responses={403: {"model": ErrorResponse}, 422: {"model": ErrorResponse}, 502: {"model": ErrorResponse}})
 def ask(request: AskRequest, http: Request) -> AskResponse | JSONResponse:
@@ -258,14 +268,14 @@ def ask(request: AskRequest, http: Request) -> AskResponse | JSONResponse:
                                    public.worst_case_usd(1, MAX_OUTPUT_TOKENS)) as spend:
                 try:
                     with connection() as db:
-                        result = answer(db, request)
+                        result = _with_overview(db, answer(db, request))
                 except PaidApiDisabled:
                     spend["usd"] = 0.0          # refused before any call (PaidRequestRejected included)
                     raise
                 spend["usd"] = getattr(result, "estimated_cost_usd", 0.0) or 0.0
                 return result
         with connection() as db:
-            return answer(db, request)
+            return _with_overview(db, answer(db, request))
     except PaidRequestRejected as exc:  # subclass of PaidApiDisabled: must come first
         return _error(422, "paid_request_rejected", str(exc))
     except PaidApiDisabled as exc:
@@ -352,15 +362,15 @@ def opportunity_detail(opportunity_id: str) -> dict | JSONResponse:
         found = next((c for c in data["opportunities"] if c["id"] == opportunity_id), None)
         if not found:
             return _error(404, "not_found", "Opportunity not found.")
-        records = {row[0]: row[1] for row in db.execute(
-            f"SELECT id, feedback_text FROM feedback WHERE id IN ({','.join('?' * len(found['evidence']['feedback_ids']))})",
+        records = {row[0]: (row[1], row[2]) for row in db.execute(
+            f"SELECT id, feedback_text, sentiment FROM feedback WHERE id IN ({','.join('?' * len(found['evidence']['feedback_ids']))})",
             found["evidence"]["feedback_ids"])}
         tickets = {row[0]: {"subject": row[1], "description": row[2]} for row in db.execute(
             f"SELECT id, subject, description FROM support_tickets WHERE id IN ({','.join('?' * max(1, len(found['evidence']['linked_tickets'])))})",
             [t["id"] for t in found["evidence"]["linked_tickets"]] or [""])}
     return {**found, "confidence_rubric": data["confidence_rubric"], "interpretation": data["interpretation"],
             "evidence": {**found["evidence"],
-                         "feedback": [{"id": i, "text": records[i]} for i in found["evidence"]["feedback_ids"]],
+                         "feedback": [{"id": i, "text": records[i][0], "sentiment": records[i][1]} for i in found["evidence"]["feedback_ids"]],
                          "linked_tickets": [{**t, **tickets[t["id"]]} for t in found["evidence"]["linked_tickets"]]}}
 
 
@@ -439,6 +449,12 @@ class InvestigationRequest(BaseModel):
     planner: Literal["rules", "model"] = "rules"
 
 
+def _readable(entry: dict) -> dict:
+    """Add the plain-English reading, built at read time from the saved numbers (the audit entry itself is unchanged)."""
+    return {**entry, "explanation": explain.investigation(entry),
+            "withheld_sentences": explain.withheld_reason(entry.get("report"))}
+
+
 @app.post("/api/investigations", response_model=None, responses={503: {"model": ErrorResponse}})
 def investigate(body: InvestigationRequest, request: Request) -> dict | JSONResponse:
     """Plan, validate and run a bounded investigation. 'rules' is $0; 'model' needs the server's paid flags
@@ -455,8 +471,8 @@ def investigate(body: InvestigationRequest, request: Request) -> dict | JSONResp
                     spend["usd"] = 0.0          # refused before any call: release the reservation
                     raise                       # (an uncertain ProviderError keeps the worst case: it may have been billed)
                 spend["usd"] = entry.get("cost_usd") or 0.0
-                return entry
-        return investigation_executor.investigate(body.question.strip(), body.planner)
+                return _readable(entry)
+        return _readable(investigation_executor.investigate(body.question.strip(), body.planner))
     except PaidApiDisabled:
         return _error(503, "paid_disabled", "AI investigation is off on this server (no paid-API approval is configured). "
                       "The rule-based mode still works at no cost.")
@@ -471,7 +487,7 @@ def investigation_list() -> dict:
 @app.get("/api/investigations/{investigation_id}", response_model=None, responses={404: {"model": ErrorResponse}})
 def investigation_detail(investigation_id: str) -> dict | JSONResponse:
     found = investigation_log.get(investigation_id)
-    return found if found else _error(404, "not_found", "Investigation not found.")
+    return _readable(found) if found else _error(404, "not_found", "Gist has no saved investigation with this ID. Check the link, or pick one from the saved list.")
 
 
 @app.get("/api/eval/benchmarks")

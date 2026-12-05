@@ -154,6 +154,7 @@ def _build(db: sqlite3.Connection, link: LinkConfig) -> dict:
             assumptions.append(f"Repeated wording is counted once per record ({sub['size']} records, {sub['distinct_texts']} distinct wordings).")
         cards.append({
             "id": f"OPP-{sub['id']}", "sub_theme_id": sub["id"], "theme_id": sub["theme_id"], "title": sub["label"],
+            "name": sub["name"], "agreement": sub["agreement"], "sentiment": sub["sentiment"],
             "problem": sub["representatives"][0]["text"] if sub["representatives"] else sub["label"],
             "quotes": sub["representatives"],
             "evidence": {"feedback_records": sub["size"], "also_mentioned_in": sub["secondary_members"],

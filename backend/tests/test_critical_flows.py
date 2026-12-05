@@ -285,10 +285,10 @@ def test_paid_embedding_refuses_without_approval_and_makes_no_request(fresh_db: 
     monkeypatch.setattr(provider.httpx, "Client", NoNetwork)
     monkeypatch.setenv("OPENAI_API_KEY", "sk-test-not-real")  # a key alone is not approval
     with connection() as db:
-        with pytest.raises(PaidApiDisabled, match="Paid AI is disabled"):
+        with pytest.raises(PaidApiDisabled, match="Paid AI is switched off"):
             index_missing_embeddings(db)
         monkeypatch.setenv("GIST_ENABLE_PAID_API", "true")
-        with pytest.raises(PaidApiDisabled, match="Paid AI is disabled"):
+        with pytest.raises(PaidApiDisabled, match="Paid AI is switched off"):
             index_missing_embeddings(db)
         monkeypatch.setenv("GIST_PAID_EVAL_APPROVED", "true")
         with pytest.raises(PaidApiDisabled, match="spending cap"):
@@ -370,12 +370,13 @@ def test_search_stopword_only_query_returns_nothing(api):
 
 
 def test_search_validation_errors(api):
-    error = {"error": {"code": "invalid_request", "message": "Check the supplied query parameters."}}
-    for params in ({}, {"query": "ab"}, {"query": "x" * 501}, {"query": "crm", "strategy": "vector"},
-                   {"query": "crm", "limit": 0}, {"query": "crm", "limit": 21},
-                   {"query": "crm", "product_area": "Search"}, {"query": "crm", "from_date": "2025-02-30"}):
+    cases = (({}, "query"), ({"query": "ab"}, "query"), ({"query": "x" * 501}, "query"), ({"query": "crm", "strategy": "vector"}, "strategy"),
+             ({"query": "crm", "limit": 0}, "limit"), ({"query": "crm", "limit": 21}, "limit"),
+             ({"query": "crm", "product_area": "Search"}, "product_area"), ({"query": "crm", "from_date": "2025-02-30"}, "from_date"))
+    for params, field in cases:
         response = api.get("/api/search", params=params)
-        assert (response.status_code, response.json()) == (422, error)
+        assert (response.status_code, response.json()) == (422, {"error": {
+            "code": "invalid_request", "message": f"Gist couldn't use this request. Check {field}."}})
     response = api.get("/api/search", params={"query": "crm", "from_date": "2025-02-01", "to_date": "2025-01-01"})
     assert (response.status_code, response.json()) == (422, {"error": {
         "code": "invalid_request", "message": "from_date must be on or before to_date."}})

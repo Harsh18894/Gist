@@ -81,7 +81,7 @@ export default function ProductIntelligence() {
   const topCategory = summary?.by_category.find(c => c.name !== "Multiple issues" && c.name !== "Unclear");
 
   const lede = summary && summary.feedback_count > 0 && summary.date_range.first
-    ? <>{summary.feedback_count} feedback records from {longDate(summary.date_range.first)} to {longDate(summary.date_range.last!)}. <span className="text-ink">{percent(summary.negative_share)} are negative</span>{topCategory ? <>; the most common problem is <span className="text-ink">{topCategory.name.toLowerCase()}</span>.</> : "."} Select any figure to see the records behind it.</>
+    ? <>{summary.feedback_count} feedback records from {longDate(summary.date_range.first)} to {longDate(summary.date_range.last!)}. <span className="text-ink">{percent(summary.negative_share)} are labelled negative</span>{topCategory ? <>; the most common recorded issue category is <span className="text-ink">{topCategory.name.toLowerCase()}</span>.</> : "."} Select any figure to see the records behind it.</>
     : "What customers are telling you, counted from the data. Select any figure to see the records behind it.";
 
   return <>
@@ -92,7 +92,7 @@ export default function ProductIntelligence() {
     {error ? <ErrorState message={error} retry={() => { setError(""); reload(); }}/> : !summary ? <Loading label="Counting records…" rows={6}/> : <div className="space-y-12">
       <Panel className="grid grid-cols-2 divide-line px-5 py-4 lg:grid-cols-4 lg:divide-x [&>*]:py-2 lg:[&>*]:px-6 lg:[&>*:first-child]:pl-0">
         <Figure label="Feedback records" value={summary.feedback_count} href={feedbackHref()} detail={summary.date_range.first ? `${longDate(summary.date_range.first)} – ${longDate(summary.date_range.last!)}` : "No records in range"}/>
-        <Figure label="Negative share" value={percent(summary.negative_share)} href={feedbackHref({ sentiment: "Negative" })} detail={`${summary.negative_feedback_count} negative records`}/>
+        <Figure label="Negative share" value={percent(summary.negative_share)} href={feedbackHref({ sentiment: "Negative" })} detail={`${summary.negative_feedback_count} of ${summary.feedback_count} records labelled negative`}/>
         <Figure label="Support tickets" value={summary.ticket_count} href={ticketsHref()} detail="Within the same filters"/>
         <Figure label="High-severity tickets" value={highSeverity} href={ticketsHref({ severity: "High" })} detail="As recorded on the ticket" tone={highSeverity > 0 ? "signal" : undefined}/>
       </Panel>
@@ -115,7 +115,7 @@ export default function ProductIntelligence() {
           <NextStep href="/issues">See these grouped into recurring issues</NextStep>
         </Section>
         <div className="space-y-12">
-          <Section id="segment-title" title="Who is saying it" description="Feedback by customer segment">
+          <Section id="segment-title" title="Who is saying it" description="Feedback by customer group (the account’s segment)">
             <BarList label="Feedback by segment" items={summary.by_segment} total={summary.feedback_count} hrefFor={name => feedbackHref({ segment: name })}/>
           </Section>
           <Section id="area-title" title="Where in the product" description="Feedback by product area">

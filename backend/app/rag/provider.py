@@ -65,7 +65,7 @@ def usage_summary(db: sqlite3.Connection) -> dict:
 
 def _guard(db: sqlite3.Connection) -> str:
     if os.getenv("GIST_ENABLE_PAID_API") != "true" or os.getenv("GIST_PAID_EVAL_APPROVED") != "true":
-        raise PaidApiDisabled("Paid AI is disabled. Gist is running in no-key demo mode.")
+        raise PaidApiDisabled("Paid AI is switched off on this server, so nothing was sent or charged. The free modes still work.")
     try:
         cap = min(float(os.getenv("GIST_MAX_API_SPEND_USD", "0")), budget.MAX_VALIDATION_USD)
     except ValueError as exc:
@@ -288,7 +288,9 @@ def complete(db: sqlite3.Connection, question: str, evidence: list[tuple]) -> tu
                     "Each source may carry kind, date, segment and product_area metadata. A date is when a report was "
                     "recorded or a document published: use it to order events, but it does not show when an issue "
                     "began or what caused it. A source may mention several unrelated issues; attribute each statement "
-                    "only to the part of the source that states it.")
+                    "only to the part of the source that states it. "
+                    "Write for a product manager in plain, everyday words. When sources disagree, say so and cite both "
+                    "sides. Name what any count refers to (for example '2 of the 3 feedback records').")
     # Keep the request inside the generation byte bound: cap each snippet, then drop
     # the lowest-ranked sources until the serialized body fits.
     sources = []

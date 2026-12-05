@@ -28,6 +28,39 @@ const usd = (v: number | null | undefined, d = 4) => v === null || v === undefin
 const statusTone = (s: BenchmarkRun["status"]) => s === "met" ? "positive" as const
   : s === "partly_met" || s === "below_target" || s === "below_release_bar" ? "caution" as const : "neutral" as const;
 
+// The short version: for each workflow, its latest once-only (frozen) test. The result text below comes from the result files.
+const SUMMARY: { area: string; run: string; tested: string; meaning?: string; metric?: string; hideNote?: boolean }[] = [
+  { area: "Ask Gist · finding records (free)", run: "p23-b5-final", metric: "Hit rate @5", tested: "Did a correct record appear in the first 5 results? Share of 20 test questions that have an answer:", hideNote: true },
+  { area: "Ask Gist · AI-written answers (paid)", run: "p23-b5-final", tested: "The owner rated each AI answer against the records it cited.", meaning: "Fewer than half the answers were rated good. Gist declined every test question the records can’t answer." },
+  { area: "Issues · grouping feedback", run: "p32-clustering", tested: "Gist’s groups compared with a hand-made key of which records describe the same problem.", meaning: "Groups mostly hold one problem each, but there are far more groups than the target, so one problem can be split across several. Vague records are put in a group instead of being left out." },
+  { area: "Opportunities · linked tickets and documents", run: "p33-linking", tested: "Gist’s links compared with an owner-reviewed key.", meaning: "About 9 in 10 ticket links were correct. The confidence label didn’t track accuracy, so Gist shows a checklist of evidence instead." },
+  { area: "Priorities · ranking", run: "p34-robustness", tested: "Does the top 10 stay the same when each weight changes by ±50%?", meaning: "Yes, almost entirely. This shows the ranking is stable, not that the weights are right." },
+  { area: "Experiments · AI test ideas", run: "p35-experiment-review", tested: "The owner reviewed 10 drafted ideas. The ideas themselves have never been run as experiments.", meaning: "Half were rated useful, below the target. None was found wrong." },
+  { area: "Investigate · AI report (paid)", run: "p44-heldout", tested: "10 held-out questions with planted causes and look-alike decoys.", meaning: "It found most planted causes and wasn’t fooled by most decoys. It missed one target because a report timed out." },
+];
+
+function ShortVersion({ runs }: { runs: BenchmarkRun[] }) {
+  const byId = new Map(runs.map(r => [r.id, r]));
+  return <section aria-labelledby="short-title" className="mb-10 rounded-lg border border-line bg-surface px-5 py-4">
+    <h2 id="short-title" className="text-base font-semibold">The short version: how well does each part work?</h2>
+    <p className="mt-1 text-xs text-ink-2">Each row is the latest test that ran once on questions Gist was never tuned on. “Met” and “below” are against targets set before the run. All data is synthetic, so these say how Gist behaves on Pulse, not on real customers.</p>
+    <dl className="mt-3 divide-y divide-line">{SUMMARY.map(s => { const r = byId.get(s.run); if (!r) return null;
+      const m = s.metric ? r.metrics.find(x => x.label === s.metric) : undefined;
+      return <div key={s.area} className="grid gap-x-6 gap-y-1 py-3 md:grid-cols-[15rem_minmax(0,1fr)]">
+        <dt className="text-sm font-medium text-ink">{s.area}<div className="mt-1"><Status tone={statusTone(r.status)}>{r.verdict}</Status></div></dt>
+        <dd className="text-xs leading-5 text-ink-2"><p>{s.tested}{m && <span className="num font-medium text-ink"> {fmt(m)}.</span>}</p>
+          {s.meaning && <p className="mt-0.5 text-sm text-ink">{s.meaning}</p>}
+          {r.target_note && !s.hideNote && <p className="mt-0.5">Recorded result: {r.target_note}</p>}
+          <p className="mt-0.5 text-2xs text-ink-3">{r.title} · judged: {r.judged_by}</p></dd>
+      </div>; })}
+      <div className="grid gap-x-6 gap-y-1 py-3 md:grid-cols-[15rem_minmax(0,1fr)]">
+        <dt className="text-sm font-medium text-ink">Investigate · plain-English reading (free)<div className="mt-1"><Status tone="neutral">Not benchmarked</Status></div></dt>
+        <dd className="text-xs leading-5 text-ink-2">Added after these tests. It is fixed templates over the measured numbers, checked by automated tests against saved investigations, not scored against a held-out key.</dd>
+      </div>
+    </dl>
+  </section>;
+}
+
 function RunRow({ run }: { run: BenchmarkRun }) {
   return <li className="py-4">
     <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -127,8 +160,9 @@ export default function Evaluation() {
   const regsOk = regs.cases.every(c => c.test_exists);
 
   return <>
-    <PageHeader title="Evaluation" lede="Every quality, cost and reliability number in Gist, traced to a versioned result file or log. For developers: what was measured, how, by whom, and what it cost."/>
-    <Notice className="mb-10">{bench.note} “Judged: owner” means human labels or review; “automatic” means scored by code against a fixed key; “ai-judge” was calibrated and not adopted as a measure.</Notice>
+    <PageHeader title="Evaluation" lede="How well each part of Gist works, measured on test questions with known answers, plus what the paid AI calls cost. Every number traces to a versioned result file or log."/>
+    <ShortVersion runs={bench.runs}/>
+    <Notice className="mb-10"><span className="font-medium text-ink">The full detail, for people checking the method. </span>{bench.note} “Judged: owner” means human labels or review; “automatic” means scored by code against a fixed key; “ai-judge” was calibrated and not adopted as a measure.</Notice>
 
     <div className="space-y-14">
       <Section id="compare" title="Compare runs" description="Side by side within one family: configuration differences and the best value per measure."

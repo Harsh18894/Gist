@@ -5,6 +5,7 @@ import { ChevronDown } from "lucide-react";
 import { apiGet, Page, query, Ticket } from "@/lib/api";
 import { ErrorState, Loading } from "@/components/states";
 import { Button, EmptyState, FilterChip, Id, Meta, PageHeader, Pagination, Panel, severityTone, Status } from "@/components/ui";
+import { TicketText, ticketTitle } from "@/components/ticket";
 
 const KEYS = ["severity", "status", "category", "segment", "product_area", "from_date", "to_date"] as const;
 const LABELS: Record<string, string> = { severity: "Severity", status: "Status", category: "Category", segment: "Segment", product_area: "Area", from_date: "From", to_date: "To" };
@@ -39,7 +40,7 @@ export default function SupportTickets() {
   const active = filters ? Object.keys(filters).length : 0;
 
   return <>
-    <PageHeader title="Support tickets" lede="The support conversations behind the ticket figures. Open a ticket to read what the customer wrote."/>
+    <PageHeader title="Support tickets" lede="Every support conversation behind the ticket figures, newest first. Open one to read the customer and support messages word for word."/>
     {active > 0 && <div className="mb-4 flex flex-wrap items-center gap-2" aria-label="Active filters">
       {Object.entries(filters!).map(([key, value]) => <FilterChip key={key} label={LABELS[key]} value={value} onRemove={() => remove(key)}/>)}
       <Button size="sm" variant="ghost" onClick={clear}>Clear all</Button>
@@ -57,14 +58,14 @@ export default function SupportTickets() {
             <summary className="flex cursor-pointer list-none items-start gap-3 px-4 py-3.5 transition-colors duration-fast hover:bg-sunken/60 sm:px-5 [&::-webkit-details-marker]:hidden">
               <ChevronDown size={16} className="mt-1 shrink-0 text-ink-3 transition-transform duration-fast group-open:rotate-180" aria-hidden="true"/>
               <span className="min-w-0 flex-1">
-                <span className="block text-sm font-medium text-ink">{t.subject}</span>
+                <span className="block text-sm font-medium text-ink">{ticketTitle(t.subject)}</span>
                 <Meta className="mt-1" items={[<Status key="sev" tone={severityTone(t.severity)}>{t.severity}</Status>, <Status key="st" tone={statusTone(t.status)}>{t.status}</Status>, t.customer_segment, t.product_area, day(t.timestamp)]}/>
               </span>
               <Id className="mt-0.5 hidden sm:block">{t.id}</Id>
             </summary>
             <div className="px-4 pb-5 pl-11 sm:px-5 sm:pl-12">
-              <p className="voice max-w-prose whitespace-pre-wrap text-[0.975rem] leading-7">{t.description}</p>
-              <Meta className="mt-3" items={[t.issue_category, t.related_feature, t.subscription_tier, <Id key="id" className="sm:hidden">{t.id}</Id>]}/>
+              <TicketText text={t.description} status={t.status}/>
+              <Meta className="mt-3" items={[`subject in the record: “${t.subject}”`, t.issue_category, t.related_feature, t.subscription_tier, <Id key="id" className="sm:hidden">{t.id}</Id>]}/>
             </div>
           </details>
         </li>)}</ul>

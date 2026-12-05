@@ -269,6 +269,7 @@ class SubTheme(BaseModel):
     theme_id: str
     label: str
     name: str = ""
+    topic: str = ""
     agreement: str | None = None
     top_terms: list[str]
     size: int

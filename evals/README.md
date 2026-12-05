@@ -29,4 +29,6 @@ Everything in this folder is used to measure Gist. It is **never indexed** for s
 | `registry.json` | Which result files and metrics the Evaluation page shows, with each run's status against its targets. |
 | `regressions.json` | Past failures and the tests that guard against them. |
 
+**Not covered by any benchmark:** the plain-English answers added on 2026-12-05 (`backend/app/explain.py`). They are fixed templates over measured numbers, checked by `backend/tests/test_explain.py` against saved runs, not scored against a held-out key. The AI prompts were also given plain-language rules then (`inv-v3`, `exp-v2`, Ask), after every benchmark here had run, so the published results describe the earlier prompts.
+
 The original v1 retrieval check (`backend/scripts/evaluate_retrieval.py`) measures recall@1, recall@5 and MRR@5 on the 20-question fixture with no API calls.

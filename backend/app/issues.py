@@ -54,6 +54,16 @@ def issue_map(db: sqlite3.Connection) -> dict:
             "representatives": [{"id": i, "text": records[i]["text"]} for i in sub["representative_ids"]],
             "members": [{**m, **{k: records[m["id"]][k] for k in ("text", "date", "segment", "area", "sentiment", "category")}}
                         for m in sub["members"]]})
+    # Several groups can share a recorded category and feature. Number them (largest first) so each name is unique;
+    # the representative quote shown with each name says how the groups differ.
+    by_topic: dict[str, list[dict]] = {}
+    for s in sub_themes:
+        s["topic"] = s["name"]
+        by_topic.setdefault(s["name"], []).append(s)
+    for topic, same in by_topic.items():
+        if len(same) > 1:
+            for i, s in enumerate(sorted(same, key=lambda s: (-s["size"], s["id"])), 1):
+                s["name"] = f"{topic} · group {i} of {len(same)}"
     theme_list = []
     for theme in result["themes"]:
         subs = [s for s in sub_themes if s["theme_id"] == theme["id"]]

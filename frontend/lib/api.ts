@@ -126,7 +126,7 @@ export type Trend = "new" | "rising" | "falling" | "steady";
 export interface IssueRecord { id: string; text: string; date: string; segment: string; area: string; sentiment: string; category: string }
 export interface IssueMember extends IssueRecord { membership: "primary" | "secondary"; similarity: number; shared_terms: string[] }
 export interface SubTheme {
-  id: string; theme_id: string; label: string; name: string; agreement: string | null; top_terms: string[]; size: number; secondary_members: number; distinct_texts: number;
+  id: string; theme_id: string; label: string; name: string; topic: string; agreement: string | null; top_terms: string[]; size: number; secondary_members: number; distinct_texts: number;
   trend: Trend; recent_90_days: number; prior_90_days: number; first_date: string; last_date: string;
   segments: Record<string, number>; areas: Record<string, number>; sentiment: Record<string, number>; needs_triage: boolean;
   representatives: { id: string; text: string }[];

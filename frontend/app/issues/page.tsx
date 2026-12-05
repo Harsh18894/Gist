@@ -42,7 +42,7 @@ function Counts({ title, counts }: { title: string; counts: Record<string, numbe
 
 function DetailBody({ detail }: { detail: SubThemeDetail }) {
   return <>
-    <p className="text-xs text-ink-3">Named after the issue category recorded on most of these records. Words they share: {detail.top_terms.join(", ")}.</p>
+    <p className="text-xs text-ink-3">Named after the issue category recorded on most of these records.{detail.name.includes(" · group ") ? " Other groups share this topic; they are numbered largest first, and the quote shows how this one differs." : ""} Words they share: {detail.top_terms.join(", ")}.</p>
     <Meta className="mt-3" items={[`${detail.size} records${detail.secondary_members ? ` + ${detail.secondary_members} also mention` : ""}`, `${detail.distinct_texts} distinct wordings`, `${shortDate(detail.first_date)} – ${shortDate(detail.last_date)}`,
       <TrendMark key="t" trend={detail.trend} recent={detail.recent_90_days} prior={detail.prior_90_days}/>]}/>
     {detail.needs_triage && <Notice tone="caution" className="mt-4" title="Needs triage">These reports are vague and may not share one cause.</Notice>}

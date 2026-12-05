@@ -362,9 +362,28 @@ def _check_text(check: dict, results: dict) -> str:
     return check.get("message", "")
 
 
+def _in_date_order(results: dict) -> tuple[dict, list[str]]:
+    """Some early AI-planned runs compared the later period first ("a" = October, "b" = July–September). Read every
+    comparison earlier → later so "rose" and "fell" mean what they say. Swapping the sides negates the split exactly
+    (the mix/rate split is symmetric). Returns copies; the saved run is untouched."""
+    out, swapped = {}, []
+    for sid, r in results.items():
+        pa, pb = r.get("period_a"), r.get("period_b")
+        if r.get("tool") == "compare_periods" and pa and pb and pa[0] > pb[0]:
+            flip = lambda side: {**side, "a": side["b"], "b": side["a"]}
+            d = r.get("decomposition") or {}
+            r = {**r, "period_a": pb, "period_b": pa, "overall": flip(r["overall"]),
+                 "groups": [{**flip(g), "share_a": g.get("share_b"), "share_b": g.get("share_a")} for g in r.get("groups", [])],
+                 "decomposition": {**d, **{k: -d[k] for k in ("total_change", "mix_effect", "rate_effect") if d.get(k) is not None}}}
+            swapped.append(sid)
+        out[sid] = r
+    return out, swapped
+
+
 def investigation(run: dict) -> dict:
     """The plain answer for one saved or fresh investigation run. Pure: reads the run, writes nothing."""
-    plan, results = run.get("plan") or {}, run.get("results") or {}
+    plan = run.get("plan") or {}
+    results, reversed_steps = _in_date_order(run.get("results") or {})
     trace = [t for t in run.get("trace", []) if t.get("status") == "ok" and t["step"] in results]
     window = plan.get("window") or {}
     steps = {}
@@ -383,6 +402,9 @@ def investigation(run: dict) -> dict:
         target = period(window["from_date"], window["to_date"])
         base = window.get("baseline")
         out["compared"] = f"Compared {target} with {period(*base)}." if base else f"Looked at {target}."
+        if reversed_steps:
+            out["compared"] += (" This saved run listed the later period first; Gist reads it in date order, earlier to later."
+                                " The raw output under each step keeps the original order.")
     if run.get("status") == "rejected":
         out["changed"] = {"text": "Gist didn't run this investigation: its plan failed the safety checks before any data was read.", "steps": []}
         out["unknowns"] = ["Everything: no data was read. The reasons are listed below."]

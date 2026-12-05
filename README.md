@@ -10,18 +10,20 @@
 
 | | |
 |---|---|
-| **Ask Gist** | Ask a question in plain language. Free mode ranks the relevant sources (hybrid keyword + vector retrieval); paid mode writes a cited answer and declines when the evidence is thin. |
-| **Issues → Opportunities** | Clusters 400 feedback records into 67 recurring sub-themes, then turns each into an opportunity card: who is affected, how often, linked support tickets, related documents, assumptions and unknowns. |
-| **Priorities** | A transparent, editable score. Measured parts come from the data; strategic relevance and effort are *your* estimates, labelled as such. Revenue and effort are never made up. |
-| **Experiments** | One AI-drafted experiment per opportunity (hypothesis, metric, guardrails, design), checked automatically and clearly marked "not validated". |
-| **Investigate** | "Why did activation drop in October?" A bounded plan → read-only analytics tools → findings, and optionally an AI root-cause report that must cite every step and never claim certainty. |
-| **Evaluation** | Every quality, cost and reliability number, traced to a versioned result file, with who judged it and what it cost. |
+| **Ask Gist** | Ask a question in plain language. Free mode ranks the matching records (hybrid keyword + vector retrieval) and says what they are: how many of each kind, their dates, how the feedback is labelled, and whether the records disagree. Paid mode writes a cited answer and declines when the evidence is thin. |
+| **Issues → Opportunities** | Clusters 400 feedback records into 67 recurring groups, named after the issue category recorded on them, then turns each into an opportunity card: who is affected, how often, linked support tickets, related documents, assumptions and unknowns. |
+| **Priorities** | A transparent, editable score, with one sentence on why each item ranks where it does. Measured parts come from the records; strategic relevance and effort are *your* estimates, labelled as such. Revenue and effort are never made up. |
+| **Experiments** | One AI-drafted test idea per opportunity (hypothesis, metric, guardrails, design), checked automatically and clearly marked as untested: Gist doesn't run experiments. |
+| **Investigate** | "Why did activation drop in October?" A bounded plan → read-only analytics tools → a plain-English answer written from the measured numbers with fixed templates (no AI): what changed, the most likely explanation, the numbers behind it, and what is still unknown. An optional AI report sits beside it, labelled "Not validated". |
+| **Evaluation** | A short plain summary of how well each part works, then every quality, cost and reliability number, traced to a versioned result file, with who judged it and what it cost. |
+
+**Plain language, with the working one click away.** Gist puts the answer first and names what every number counts ("41% of new sign-ups", not "41%"). It says what came from a record ("The records show…"), what Gist calculated, and what is only a possible explanation. Original customer words, tickets and saved AI output are always shown word for word, and each answer links to the step or record behind it.
 
 <table><tr>
-<td><img src="docs/screenshots/c-investigation-ai-report.jpg" alt="AI investigation report with ranked explanations and confidence"/></td>
+<td><img src="docs/screenshots/c-investigation-answer.jpg" alt="Investigation answer: what changed, the most likely explanation and the numbers behind it, written from the measured numbers"/></td>
 <td><img src="docs/screenshots/a-onboarding-opportunities.jpg" alt="Onboarding opportunities with records, tickets and evidence checks"/></td>
 </tr><tr>
-<td><img src="docs/screenshots/d-priorities.jpg" alt="Transparent priority scores with measured evidence and your estimates"/></td>
+<td><img src="docs/screenshots/d-priorities.jpg" alt="A priority row explaining why it ranks where it does, with the parts counted from the records and the estimates kept separate"/></td>
 <td><img src="docs/screenshots/evaluation.jpg" alt="Evaluation page comparing retrieval strategies"/></td>
 </tr></table>
 
@@ -43,7 +45,7 @@ flowchart LR
     IDX --> CL[Clustering → issues] --> OPP[Opportunities] --> PRI[Priorities] --> EXP[Experiments]
     EDB --> TOOLS[Read-only analytics tools]
     IDX --> TOOLS
-    TOOLS --> INV[Plan → validate → execute<br/>→ checked AI report]
+    TOOLS --> INV[Plan → validate → execute<br/>→ plain answer from templates<br/>+ optional checked AI report]
     RAG & INV & EXP -. guarded, capped .-> LLM((OpenAI))
     KEY --> EVAL[Evaluation registry<br/>& audit logs]
     INV --> AUD[(Hash-chained audit log)]
@@ -98,14 +100,16 @@ Open http://localhost:3000. Everything here runs without a key: retrieval, analy
 
 Try these:
 - **Ask Gist:** "What are enterprise customers saying about SSO setup?"
-- **Investigate:** "Why did onboarding activation drop in October?" (answer: who signed up changed, not the product)
+- **Investigate:** "Why did onboarding activation drop in October?" (answer: who signed up changed, not the product: Individual accounts went from 6% to 41% of new sign-ups, and their own activation rate rose)
 - **Investigate:** "Why did activation drop in February?" (answer: invite acceptance fell after release 01)
 
-Verify: `.venv/bin/pytest backend/tests` (394 tests) and `(cd frontend && npm run build)`.
+Verify: `.venv/bin/pytest backend/tests` (443 tests) and `(cd frontend && npm run build)`.
+
+If the page says Gist "couldn't reach its data server", the API isn't running on port 8000. This usually means another copy of Gist is already using port 3000 or 8000. Stop it with `lsof -ti :3000 -ti :8000 | xargs kill` and start again.
 
 ## Public demo
 
-**Live demo: https://gist-tau.vercel.app** (the API sleeps when idle, so the first load can take up to a minute). It runs on Vercel (web) and Render (API) free tiers, in **read-only public mode**:
+**Live demo: https://gist-tau.vercel.app** (the API sleeps when idle, so the first load can take up to a minute). The demo runs the version deployed on 2026-11-27; the plain-language update of 2026-12-05 is in this repository but not yet deployed. It runs on Vercel (web) and Render (API) free tiers, in **read-only public mode**:
 - visitors can't change what others see;
 - every route is rate-limited;
 - paid AI sits behind an access code with per-visitor limits, a daily budget, and a dedicated OpenAI project budget.
@@ -118,6 +122,9 @@ Verify: `.venv/bin/pytest backend/tests` (394 tests) and `(cd frontend && npm ru
 - **The AI experiment suggestions** are generic in places and sometimes propose a fix before diagnosing the cause (5 of 10 useful).
 - **AI root-cause reports** are cautious: no "high" confidence was ever given. One held-out report timed out, and one misread a launch as a tracking gap.
 - **The AI judge was calibrated and not adopted;** human review remains the measure.
+- **The plain-English answers are templates, not a tested model.** They are checked by automated tests against saved runs, not scored against a held-out key. "Most likely explanation" splits a change into a mix part and a within-group part; that is arithmetic, not proof of a cause.
+- **Sentiment and category labels come from the records.** Some look wrong (for example "I like the calmer inbox…" is labelled negative); Gist repeats them, so its disagreement notes inherit those errors.
+- **The AI prompts were updated after the last benchmarks** (plain-language rules only; investigation prompt `inv-v3`, experiment prompt `exp-v2`). They have not been run since, so the published results describe the earlier prompts.
 - **SQLite and single-process limits:** the public demo's in-app spending limits reset when it restarts, so the OpenAI project budget is the durable control.
 
 ## Project docs

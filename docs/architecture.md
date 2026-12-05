@@ -67,7 +67,7 @@ flowchart LR
 - **Clustering** (`clustering.py`, `issues.py`): average-linkage sub-themes with looser parent themes, explained by top terms and representative quotes. Vague groups are flagged for triage.
 - **Opportunities** (`opportunities.py`): one evidence card per sub-theme, with linked tickets and documents (similarity thresholds chosen on a development half), a severity proxy, a trend, an evidence checklist, assumptions and unknowns.
 - **Priorities** (`priorities.py`): a weighted, transparent evidence score. Strategic relevance and effort are optional owner estimates, labelled as estimates.
-- **Experiments** (`experiments.py`): AI-drafted experiment suggestions, generated once, checked deterministically and served from `backend/generated/`. They're labelled "not validated", and showing them never makes a paid call.
+- **Experiments** (`experiments.py`): AI-drafted experiment suggestions, generated once, checked deterministically and served from `backend/generated/`. They're labelled untested and "not validated", and showing them never makes a paid call. A draft goes out of date only when its evidence changes: its hash is computed under the prompt version it was made with, so a prompt update (now `exp-v2`) doesn't hide saved drafts.
 - **Evidence explorer** (`evidence.py`): search across every source, showing where each one is used.
 
 ## Investigations
@@ -75,8 +75,29 @@ flowchart LR
 - **Planner** (`investigate/plan.py`, `investigate/model.py`): a rule-based planner ($0), or a model planner whose plan must pass the same validator. The validator allows at most 6 steps, only read-only tools with typed arguments, and requires the baseline to come before the target.
 - **Executor** (`investigate/executor.py`): per-step and total timeouts, capped result sizes, no retries, and at most 2 model calls per investigation. Output checks flag small samples, tracking gaps and mostly-mix changes.
 - **Tools** (`investigate/tools.py`): a fixed metric catalogue over a read-only connection, a mix-vs-rate decomposition, a data-quality scan, release and document lookup, and feedback search.
-- **Report** (optional, paid): the report is checked before it's shown. Every claim must cite a step that ran, numbers must appear in the tool output, and certainty language is rejected. A failed report is withheld, with its raw text kept for audit.
+- **Plain answer** (`explain.py`, free, always): see [Plain-English layer](#plain-english-layer).
+- **Report** (optional, paid; prompt `inv-v3`): the report is checked before it's shown. Every claim must cite a step that ran, numbers must appear in the tool output, and certainty language is rejected. A failed report is withheld, with its raw text kept for audit.
 - **Audit** (`investigate/audit.py`): an append-only log in which each entry's hash covers the previous one, so any edit is detectable.
+
+## Plain-English layer
+
+`backend/app/explain.py` turns numbers Gist already has into plain sentences with fixed templates. It makes no AI calls and writes nothing. It runs when a page is read, so saved audit entries, their hashes and saved AI text never change.
+
+| Output | Where it appears | Built from |
+|---|---|---|
+| `explanation` on every investigation: question, comparison, what changed, most likely explanation, supporting numbers, ruled out, unknowns, next checks, labelled step links | Investigate | the run's step results and checks |
+| `withheld_sentences` | Investigate, when an AI report was withheld | the saved raw report, quoting the sentences that tripped the certainty check |
+| `name`, `topic` and `agreement` on each feedback group | Issues, Opportunities, Priorities, Experiments | the issue category and feature recorded on the group's main records; groups sharing a topic are numbered "group 1 of 3" (largest first) |
+| `why` on each priority row | Priorities | the score's own parts, the row above, and whether estimates exist |
+| `overview` and `source_sentiment` on Ask results | Ask Gist | the shown records' kinds, dates, areas and sentiment labels, and repeated sentences |
+
+Rules the templates follow:
+- Name what is counted ("of new sign-ups"), and compare counts per month when the periods differ in length.
+- Say "about N percentage points" rather than an exact difference that rounding could contradict.
+- Read comparisons earlier → later, even where an early saved run listed the later period first.
+- Call a small group small (under 30) and a zero baseline "none at all", never "a small sample".
+
+Each workflow in `explain.py` has its own section, so a change to one wording stays local. Tests: `backend/tests/test_explain.py`.
 
 ## Evaluation and observability
 

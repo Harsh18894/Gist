@@ -136,3 +136,36 @@ def test_a_prompt_update_does_not_mark_saved_experiment_drafts_out_of_date():
     data = {"opportunity_id": "OPP-1", "quotes": ["a"]}
     old = ex.input_hash(data, "exp-v1")
     assert old != ex.input_hash(data) and old == ex.input_hash(data, "exp-v1")
+
+
+def test_a_run_that_compared_the_later_period_first_reads_in_date_order(events):
+    # Early AI-planned runs (before the validator required baseline-first) saved "a" = October, "b" = July–September.
+    # Today's validator rejects that plan, so rebuild the old shape by flipping a fresh result.
+    run = executor.run(SAVED_OCTOBER_PLAN, log=False)
+    r = run["results"]["s1"]
+    flip = lambda side: {**side, "a": side["b"], "b": side["a"]}
+    d = r["decomposition"]
+    run["results"]["s1"] = {**r, "period_a": r["period_b"], "period_b": r["period_a"], "overall": flip(r["overall"]),
+                            "groups": [{**flip(g), "share_a": g["share_b"], "share_b": g["share_a"]} for g in r["groups"]],
+                            "decomposition": {**d, "total_change": -d["total_change"], "mix_effect": -d["mix_effect"],
+                                              "rate_effect": -d["rate_effect"]}}
+    e = explain.investigation(run)
+    assert "listed the later period first" in e["compared"]
+    assert "51.2% compared with 58.2% (down about 7 percentage points)" in e["changed"]["text"]
+    assert "Individual accounts went from 6% to 41% of new sign-ups" in e["likely"]["text"]
+    assert run["results"]["s1"]["period_a"] == ["2025-10-01", "2025-10-31"]  # the saved result keeps its own order
+
+
+def test_every_group_and_opportunity_has_a_unique_plain_name(client):
+    subs = client.get("/api/issues").json()["sub_themes"]
+    names = [s["name"] for s in subs]
+    assert len(names) == len(set(names))
+    shared = [s for s in subs if " · group " in s["name"]]
+    assert shared and all(s["name"].startswith(s["topic"] + " · group ") for s in shared)
+    for s in shared:  # numbered largest first
+        n = int(s["name"].split(" · group ")[1].split(" of ")[0])
+        bigger = [x for x in shared if x["topic"] == s["topic"] and int(x["name"].split(" · group ")[1].split(" of ")[0]) < n]
+        assert all(x["size"] >= s["size"] for x in bigger)
+    cards = client.get("/api/opportunities").json()
+    cards = cards.get("opportunities", cards)
+    assert len({c["name"] for c in cards}) == len(cards)

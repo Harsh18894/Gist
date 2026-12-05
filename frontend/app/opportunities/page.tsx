@@ -128,7 +128,7 @@ export default function Opportunities() {
         <Link href="/experiments" className={buttonClass("secondary", "sm")}>Experiment ideas</Link></div>}>
       {!detail ? <Loading label="Loading evidence…" rows={6}/> : <div className="space-y-8">
         <q className="voice -mt-2 block text-[1.0625rem] leading-7">{detail.problem}</q>
-        <p className="-mt-6 text-xs text-ink-3">Named after the issue category recorded on most of its records. Example above is one record, word for word. Words the group shares: {detail.title}.</p>
+        <p className="-mt-6 text-xs text-ink-3">Named after the issue category recorded on most of its records.{detail.name.includes(" · group ") ? " Other groups share this topic; they are numbered largest first, and the quote shows how this one differs." : ""} Example above is one record, word for word. Words the group shares: {detail.title}.</p>
         {detail.agreement && <Notice tone="caution" title="The records disagree">{detail.agreement} Every record, with its sentiment, is listed under “All supporting feedback” below.</Notice>}
         <div className="grid gap-6 border-y border-line py-5 sm:grid-cols-3 sm:divide-x sm:divide-line [&>*]:sm:pl-6 [&>*:first-child]:sm:pl-0">
           <Block title="Frequency"><p className="num font-serif text-[1.75rem] leading-8">{detail.frequency.records}</p>

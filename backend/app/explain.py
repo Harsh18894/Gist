@@ -830,6 +830,29 @@ def issues_summary(sub_themes: list[dict]) -> dict:
     return {"answer": answer, "items": items, "note": note, "fastest_rising": fastest["id"] if note else None}
 
 
+def opportunity_evidence(card: dict) -> str:
+    """One line of counted evidence for an opportunity: records, negative records, support tickets, checklist."""
+    rec, also = card["frequency"]["records"], card["frequency"].get("also_mentioned_in", 0)
+    neg, total = card["sentiment"].get("Negative", 0), sum(card["sentiment"].values())
+    tickets = card["severity_proxy"]["linked_tickets"]
+    text = f"{rec} records" + (f" (+{also} in passing)" if also else "")
+    text += f", {neg} of {total} negative, {tickets} support ticket{'s' if tickets != 1 else ''}."
+    return text + f" Evidence checklist: {card['confidence']['points']} of 4."
+
+
+def opportunities_summary(cards: list[dict]) -> dict:
+    """Which problems have the most evidence, and what backs each. Says plainly that this is not a recommendation."""
+    if not cards:
+        return {"answer": "No recurring problems have enough evidence yet.", "items": [], "note": None}
+    ordered = sorted(cards, key=lambda c: (-c["frequency"]["records"], c["id"]))
+    solid = sum(1 for c in cards if c["confidence"]["points"] == 4)
+    answer = (f"{solid} of {len(cards)} problems pass all 4 evidence checks. "
+              f"The most reported is “{ordered[0]['name']}”.")
+    items = [{"id": c["id"], "name": c["name"], "text": opportunity_evidence(c)} for c in ordered[:3]]
+    return {"answer": answer, "items": items,
+            "note": "This is the evidence, not a recommendation. Priorities ranks the problems; you decide what to fix."}
+
+
 # ---------------------------------------------------------------- Ask Gist
 
 KIND_NAMES = {"feedback": ("feedback record", "feedback records"), "support_ticket": ("support ticket", "support tickets"),

@@ -202,3 +202,17 @@ def test_issues_summary_names_a_fast_riser_outside_the_top_three():
                                 sub("d", 4, "rising", 4, 0), {**sub("e", 20, "rising", 20, 0), "needs_triage": True}])
     assert s["answer"].endswith("1 of 4 problems are getting worse.")
     assert s["note"] == "Rising fastest: “Pd”, 4 in the last 90 days of data, 0 in the 90 days before." and s["fastest_rising"] == "d"
+
+
+def test_opportunities_page_opens_with_the_most_reported_problem_and_its_evidence(client):
+    data = client.get("/api/opportunities").json()
+    s, cards = data["summary"], data["opportunities"]
+    ordered = sorted(cards, key=lambda c: (-c["frequency"]["records"], c["id"]))
+    solid = sum(c["confidence"]["points"] == 4 for c in cards)
+    assert s["answer"].startswith(f"{solid} of {len(cards)} problems pass all 4 evidence checks.")
+    assert ordered[0]["name"] in s["answer"]
+    for item, card in zip(s["items"], ordered):
+        assert item["id"] == card["id"] and item["text"].startswith(f"{card['frequency']['records']} records")
+        assert f"{card['sentiment'].get('Negative', 0)} of {sum(card['sentiment'].values())} negative" in item["text"]
+        assert f"{card['severity_proxy']['linked_tickets']} support ticket" in item["text"]
+    assert "not a recommendation" in s["note"]

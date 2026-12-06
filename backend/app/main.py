@@ -352,7 +352,8 @@ def opportunity_list() -> dict:
         evidence["linked_tickets"] = len(card["evidence"]["linked_tickets"])
         slim.append({**{k: v for k, v in card.items() if k not in ("evidence", "quotes", "assumptions", "unknowns")},
                      "evidence": evidence})
-    return {**{k: v for k, v in data.items() if k != "opportunities"}, "opportunities": slim}
+    return {**{k: v for k, v in data.items() if k != "opportunities"}, "opportunities": slim,
+            "summary": explain.opportunities_summary(data["opportunities"])}
 
 
 @app.get("/api/opportunities/{opportunity_id}", response_model=None, responses={404: {"model": ErrorResponse}})

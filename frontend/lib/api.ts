@@ -154,7 +154,7 @@ export interface OpportunitySummary {
 }
 export interface OpportunityList {
   method: string; opportunities: OpportunitySummary[]; excluded_needs_triage: string[]; unlinked_tickets: number;
-  total_tickets: number; confidence_rubric: OpportunityCheck[]; interpretation: string;
+  total_tickets: number; confidence_rubric: OpportunityCheck[]; interpretation: string; summary: PageSummary;
 }
 export interface OpportunityDetail extends Omit<OpportunitySummary, "evidence"> {
   quotes: { id: string; text: string }[]; assumptions: string[]; unknowns: string[];

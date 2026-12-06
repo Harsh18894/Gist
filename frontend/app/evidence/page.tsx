@@ -102,7 +102,7 @@ export default function EvidenceExplorer() {
     <PageHeader title="Evidence explorer" lede="Every record Gist can search: customer feedback, support tickets, product requirement documents (PRDs) and release notes. Open one to read it word for word and see which opportunities use it."/>
 
     <div className="mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_1fr_1.4fr]">
-      <SearchField value={text} onChange={setText} label="Search sources" placeholder="Words or a record ID"/>
+      <SearchField value={text} onChange={setText} label="Search sources" visibleLabel="Search" placeholder="Words or a record ID"/>
       <Field label="Kind" htmlFor="ev-kind"><Select id="ev-kind" value={filters?.kind ?? ""} onChange={e => set("kind", e.target.value)}>
         <option value="">All kinds</option>{Object.entries(KINDS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Field>
       <Field label="Area" htmlFor="ev-area"><Select id="ev-area" value={filters?.product_area ?? ""} onChange={e => set("product_area", e.target.value)}>

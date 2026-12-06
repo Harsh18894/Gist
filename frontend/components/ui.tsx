@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { forwardRef, useCallback, useEffect, useRef, useState } from "react";
+import { forwardRef, useCallback, useEffect, useId, useRef, useState } from "react";
 import { ArrowDownRight, ArrowRight, ArrowUpRight, ChevronLeft, ChevronRight, CircleAlert, Info, Plus, Search, TriangleAlert, X } from "lucide-react";
 
 export const cx = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(" ");
@@ -87,14 +87,20 @@ export const Input = forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTML
 });
 
 /** Search input with a leading icon and a clear button. Submits via the enclosing form, or filters live. */
-export const SearchField = forwardRef<HTMLInputElement, { value: string; onChange: (value: string) => void; label: string; placeholder?: string; className?: string; shortcut?: string }>(
-  function SearchField({ value, onChange, label, placeholder, className, shortcut }, ref) {
-    return <div className={cx("relative min-w-0", className)}>
-      <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-3" aria-hidden="true"/>
-      <input ref={ref} type="search" aria-label={label} value={value} onChange={e => onChange(e.target.value)} placeholder={placeholder}
-        className={cx(controlBase, "pl-9 pr-9 [&::-webkit-search-cancel-button]:hidden")}/>
-      {value ? <button type="button" onClick={() => onChange("")} aria-label="Clear search" className="absolute right-1 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded text-ink-3 hover:bg-sunken hover:text-ink"><X size={14}/></button>
-        : shortcut && <Kbd className="absolute right-2.5 top-1/2 hidden -translate-y-1/2 sm:inline-flex">{shortcut}</Kbd>}
+/** Search input with a leading icon. `visibleLabel` shows a label above it, for rows where the other controls are labelled. */
+export const SearchField = forwardRef<HTMLInputElement, { value: string; onChange: (value: string) => void; label: string; placeholder?: string; className?: string; shortcut?: string; visibleLabel?: string }>(
+  function SearchField({ value, onChange, label, placeholder, className, shortcut, visibleLabel }, ref) {
+    const id = useId();
+    return <div className={cx("min-w-0", className)}>
+      {visibleLabel && <label htmlFor={id} className="mb-1.5 block text-xs font-medium text-ink-2">{visibleLabel}</label>}
+      {/* The icons are positioned against the input's own box, so a stretched grid cell can't push them out of line. */}
+      <div className="relative">
+        <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-3" aria-hidden="true"/>
+        <input ref={ref} id={id} type="search" aria-label={visibleLabel ? undefined : label} value={value} onChange={e => onChange(e.target.value)} placeholder={placeholder}
+          className={cx(controlBase, "pl-9 pr-9 [&::-webkit-search-cancel-button]:hidden")}/>
+        {value ? <button type="button" onClick={() => onChange("")} aria-label="Clear search" className="absolute right-1 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded text-ink-3 hover:bg-sunken hover:text-ink"><X size={14}/></button>
+          : shortcut && <Kbd className="absolute right-2.5 top-1/2 hidden -translate-y-1/2 sm:inline-flex">{shortcut}</Kbd>}
+      </div>
     </div>;
   });
 

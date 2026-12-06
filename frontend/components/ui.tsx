@@ -21,6 +21,38 @@ export function PageHeader({ title, lede, actions, children }: { title: string; 
   </header>;
 }
 
+/** A page's answer, shown first: one sentence, up to three items (each opens its records), one caveat, one action. */
+export function PageAnswer({ answer, items, note, action, label = "In short" }: {
+  answer: React.ReactNode; items?: { key: string; title: React.ReactNode; text?: React.ReactNode; href?: string; onOpen?: () => void }[];
+  note?: React.ReactNode; action?: React.ReactNode; label?: string;
+}) {
+  return <section aria-label={label} className="mb-10 rounded-lg border border-line bg-surface p-4 sm:p-6">
+    <p className="eyebrow mb-2">{label}</p>
+    <p className="max-w-3xl font-serif text-lg leading-7 text-ink sm:text-xl sm:leading-8" style={{ fontVariationSettings: '"opsz" 36' }}>{answer}</p>
+    {items && items.length > 0 && <ol className="mt-5 grid gap-x-6 gap-y-4 md:grid-cols-3">{items.slice(0, 3).map((it, i) => {
+      const title = <span className="font-medium text-ink">{it.title}</span>;
+      return <li key={it.key} className="flex gap-3 border-t border-line pt-3">
+        <span className="num w-4 shrink-0 text-sm text-ink-3">{i + 1}</span>
+        <div className="min-w-0 text-sm leading-6">
+          {it.href ? <Link href={it.href} className="hover:text-accent">{title}</Link>
+            : it.onOpen ? <button type="button" onClick={it.onOpen} className="text-left hover:text-accent">{title}</button> : title}
+          {it.text && <p className="text-ink-2">{it.text}</p>}
+        </div></li>;
+    })}</ol>}
+    {note && <p className="mt-4 text-xs leading-5 text-ink-2">{note}</p>}
+    {action && <div className="mt-5 flex flex-wrap gap-2">{action}</div>}
+  </section>;
+}
+
+/** Working that most readers don't need: methods, formulas, settings and raw numbers, one click away. */
+export function Working({ title = "How Gist worked this out", children, className }: { title?: string; children: React.ReactNode; className?: string }) {
+  return <details className={cx("group mt-10 border-t border-line pt-4", className)}>
+    <summary className="flex min-h-10 cursor-pointer list-none items-center gap-2 text-sm font-medium text-ink-2 hover:text-ink [&::-webkit-details-marker]:hidden">
+      <ChevronRight size={15} className="text-ink-3 transition-transform duration-fast group-open:rotate-90" aria-hidden="true"/>{title}</summary>
+    <div className="mt-3 space-y-3 text-xs leading-5 text-ink-2">{children}</div>
+  </details>;
+}
+
 /** A titled region separated by spacing and a hairline, not a card. */
 export function Section({ id, title, description, actions, children, className }: {
   id: string; title: React.ReactNode; description?: React.ReactNode; actions?: React.ReactNode; children: React.ReactNode; className?: string;

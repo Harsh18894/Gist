@@ -168,8 +168,12 @@ export type PartKey = "reach" | "recent" | "negative" | "support" | "evidence";
 export type Strategic = "low" | "medium" | "high";
 export type Effort = "S" | "M" | "L" | "XL";
 export interface MeasuredPart { part: PartKey; label: string; raw: number; score: number; weight: number; contribution: number; scaling: "rank" | "share"; source: string }
+/** A page's plain answer, written by backend/app/explain.py from numbers the page already shows. */
+export interface PageSummaryItem { id: string; name: string; text: string; rank?: number }
+export interface PageSummary { answer: string; items: PageSummaryItem[]; note: string | null }
+
 export interface PriorityRow {
-  opportunity_id: string; title: string; name: string; why: string; problem: string; area: string | null; rank: number;
+  opportunity_id: string; title: string; name: string; why: string; short: string; problem: string; area: string | null; rank: number;
   measured: MeasuredPart[]; evidence_score: number; priority: number; priority_per_effort_point: number | null;
   estimates: { strategic: Strategic | null; strategic_multiplier: number; effort: Effort | null; effort_points: number | null; note: string | null; updated_at: string | null };
 }
@@ -177,7 +181,7 @@ export interface PriorityTable {
   dataset_key: string; weights: Record<PartKey, number>; default_weights: Record<PartKey, number>;
   parts: { part: PartKey; label: string; scaling: string; source: string }[];
   strategic_multipliers: Record<Strategic, number>; effort_points: Record<Effort, number>;
-  rows: PriorityRow[]; stale_inputs: number; formula: string; interpretation: string;
+  rows: PriorityRow[]; stale_inputs: number; formula: string; interpretation: string; summary: PageSummary;
 }
 
 // --- Phase 3.5 experiments (facts from data; AI suggestions, checked, not validated)

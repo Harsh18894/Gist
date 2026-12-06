@@ -721,43 +721,53 @@ def _part_value(part: dict, card: dict) -> str:
     return f"{raw} records"
 
 
+def _describe_part(part: dict, card: dict) -> str:
+    raw, key = part["raw"], part["part"]
+    if key == "reach":
+        return f"{raw} feedback records mainly about it"
+    if key == "recent":
+        return f"{raw} record{'s' if raw != 1 else ''} in the last 90 days of data"
+    if key == "negative":
+        return f"{raw * 100:.0f}% of its records negative"
+    if key == "support":
+        tickets = card["severity_proxy"]["tickets_by_severity"]
+        n = sum(tickets.values())
+        high = tickets.get("High", 0)
+        return f"{n} linked support ticket{'s' if n != 1 else ''}" + (f", {high} of them high severity" if high else "") if n else "no linked support tickets"
+    return f"{round(raw * 4)} of 4 evidence checks met"
+
+
+def _compare_part(part: dict) -> str:
+    if part["scaling"] != "rank":
+        return ""
+    what = "support pressure" if part["part"] == "support" else ""
+    if part["score"] >= 99.5:
+        return f" (the most {what + ' ' if what else ''}of any opportunity)"
+    s = part["score"]  # mid-rank percentile among all opportunities; bands keep the wording honest about ties
+    if what:
+        return f" (more {what} than most)" if s >= 75 else " (around the middle)" if s >= 40 else " (less than most)"
+    return " (more than most opportunities)" if s >= 75 else " (around the middle)" if s >= 40 else " (fewer than most opportunities)"
+
+
+def _strongest(row: dict) -> list[dict]:
+    return sorted([p for p in row["measured"] if p["weight"]], key=lambda p: -p["contribution"])[:2]
+
+
+def priority_short(row: dict, card: dict) -> str:
+    """The two things that lift an opportunity most, in plain counts (no score, no weights)."""
+    return _cap("; ".join(_describe_part(p, card) + _compare_part(p) for p in _strongest(row))) + "."
+
+
 def priority_reason(row: dict, card: dict, total: int, above: dict | None = None, above_card: dict | None = None) -> str:
     """Why an opportunity ranks where it does, from the score's own parts. Says which parts came from records and
     which depend on someone's estimate."""
-    tickets = card["severity_proxy"]["tickets_by_severity"]
-
-    def describe(part: dict) -> str:
-        raw, key = part["raw"], part["part"]
-        if key == "reach":
-            return f"{raw} feedback records mainly about it"
-        if key == "recent":
-            return f"{raw} record{'s' if raw != 1 else ''} in the last 90 days of data"
-        if key == "negative":
-            return f"{raw * 100:.0f}% of its records negative"
-        if key == "support":
-            n = sum(tickets.values())
-            high = tickets.get("High", 0)
-            return f"{n} linked support ticket{'s' if n != 1 else ''}" + (f", {high} of them high severity" if high else "") if n else "no linked support tickets"
-        return f"{round(raw * 4)} of 4 evidence checks met"
-
-    def compare(part: dict) -> str:
-        if part["scaling"] != "rank":
-            return ""
-        what = "support pressure" if part["part"] == "support" else ""
-        if part["score"] >= 99.5:
-            return f" (the most {what + ' ' if what else ''}of any opportunity)"
-        s = part["score"]  # mid-rank percentile among all opportunities; bands keep the wording honest about ties
-        if what:
-            return f" (more {what} than most)" if s >= 75 else " (around the middle)" if s >= 40 else " (less than most)"
-        return " (more than most opportunities)" if s >= 75 else " (around the middle)" if s >= 40 else " (fewer than most opportunities)"
-
     weighted = [p for p in row["measured"] if p["weight"]]
-    strong = sorted(weighted, key=lambda p: -p["contribution"])[:2]
+    strong = _strongest(row)
     weak = min(weighted, key=lambda p: p["score"]) if weighted else None
     text = f"Ranks {row['rank']} of {total}, with a score of {row['priority']:.1f} out of 100. "
-    text += "Biggest contributors: " + "; ".join(describe(p) + compare(p) for p in strong) + "."
+    text += "Biggest contributors: " + "; ".join(_describe_part(p, card) + _compare_part(p) for p in strong) + "."
     if weak and weak not in strong and weak["score"] < 70:
-        text += f" Held back by: {describe(weak)}."
+        text += f" Held back by: {_describe_part(weak, card)}."
     if above and above_card:
         gaps = {p["part"]: a["contribution"] - p["contribution"] for p, a in zip(row["measured"], above["measured"])}
         key = max(gaps, key=gaps.get)
@@ -777,6 +787,24 @@ def priority_reason(row: dict, card: dict, total: int, above: dict | None = None
             bits.append(f"effort estimated as {est['effort']}")
         text += f" Includes someone's estimate: {_list(bits)}."
     return text
+
+
+# ---------------------------------------------------------------- page answers (Priorities, Issues, Opportunities, Experiments, Evaluation)
+# Each page opens with {answer, items (at most 3), note}: one sentence, the top items with their counts, and the one
+# caveat that changes what a reader should believe. Built from numbers the page already has; computed on read.
+
+def priorities_summary(rows: list[dict]) -> dict:
+    n = len(rows)
+    if not n:
+        return {"answer": "There are no problems to rank yet.", "items": [], "note": None}
+    rated = sum(1 for r in rows if r["estimates"]["strategic"] or r["estimates"]["effort"])
+    top = rows[0]
+    why = "it has the strongest evidence" if not rated else "it ranks first"
+    answer = f"Start with “{top['name']}”: {why} of the {n} problems customers raised."
+    items = [{"id": r["opportunity_id"], "rank": r["rank"], "name": r["name"], "text": r["short"]} for r in rows[:3]]
+    note = ("Nobody has rated importance or effort yet, so this order comes only from customer feedback." if not rated
+            else f"{rated} of {n} problems include someone’s estimate of importance or effort. The rest are ranked on feedback alone.")
+    return {"answer": answer, "items": items, "note": note}
 
 
 # ---------------------------------------------------------------- Ask Gist

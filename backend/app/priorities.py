@@ -14,7 +14,7 @@ from pathlib import Path
 from .config import ROOT, env_path
 from .dataset import read_meta
 from .errors import InvalidRequest
-from .explain import priority_reason
+from .explain import priorities_summary, priority_reason, priority_short
 
 PARTS = {
     "reach": ("Reach", "rank", "Primary feedback records (records, not distinct customers: no customer IDs exist)"),
@@ -153,6 +153,7 @@ def score(cards: list[dict], weight: dict[str, int], inputs: dict | None = None)
         row["rank"] = rank
         above = rows[rank - 2] if rank > 1 else None
         row["why"] = priority_reason(row, by_id[row["opportunity_id"]], len(rows), above, above and by_id[above["opportunity_id"]])
+        row["short"] = priority_short(row, by_id[row["opportunity_id"]])
     return rows
 
 
@@ -164,7 +165,8 @@ def table(db: sqlite3.Connection, cards: list[dict]) -> dict:
     return {"dataset_key": key, "weights": weight, "default_weights": DEFAULT_WEIGHTS,
             "parts": [{"part": p, "label": l, "scaling": k, "source": s} for p, (l, k, s) in PARTS.items()],
             "strategic_multipliers": STRATEGIC, "effort_points": EFFORT,
-            "rows": score(cards, weight, {k: v for k, v in inputs.items() if k in known}),
+            "rows": (rows := score(cards, weight, {k: v for k, v in inputs.items() if k in known})),
+            "summary": priorities_summary(rows),
             "stale_inputs": stale + sum(k not in known for k in inputs),
             "formula": ("Evidence score = weighted mean of the measured parts (0–100). Priority = evidence score × "
                         "strategic multiplier (low 0.8, medium or not rated 1.0, high 1.2). Score per effort point is "

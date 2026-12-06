@@ -169,3 +169,15 @@ def test_every_group_and_opportunity_has_a_unique_plain_name(client):
     cards = client.get("/api/opportunities").json()
     cards = cards.get("opportunities", cards)
     assert len({c["name"] for c in cards}) == len(cards)
+
+
+def test_priorities_page_opens_with_a_plain_answer(client):
+    data = client.get("/api/priorities").json()
+    s, rows = data["summary"], data["rows"]
+    assert s["answer"].startswith(f"Start with “{rows[0]['name']}”") and f"of the {len(rows)} problems" in s["answer"]
+    assert [i["id"] for i in s["items"]] == [r["opportunity_id"] for r in rows[:3]]
+    assert all(i["text"] == r["short"] for i, r in zip(s["items"], rows))
+    assert "score" not in " ".join(i["text"] for i in s["items"]).lower()
+    assert "only from customer feedback" in s["note"]  # nothing estimated in a fresh database
+    client.put(f"/api/priorities/{rows[5]['opportunity_id']}", json={"strategic": "high"})
+    assert client.get("/api/priorities").json()["summary"]["note"].startswith("1 of ")

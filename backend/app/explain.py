@@ -807,6 +807,29 @@ def priorities_summary(rows: list[dict]) -> dict:
     return {"answer": answer, "items": items, "note": note}
 
 
+TREND_WORDS = {"rising": "Getting worse", "falling": "Easing", "steady": "Steady", "new": "New"}
+
+
+def _trend_line(sub: dict) -> str:
+    return f"{TREND_WORDS.get(sub['trend'], 'Steady')}: {trend_text(sub['trend'], sub['recent_90_days'], sub['prior_90_days'])}."
+
+
+def issues_summary(sub_themes: list[dict]) -> dict:
+    """What customers complain about most, and whether it is getting worse, from group sizes and 90-day counts."""
+    named = sorted((s for s in sub_themes if not s.get("needs_triage")), key=lambda s: (-s["size"], s["id"]))
+    if not named:
+        return {"answer": "No recurring problems were found in the feedback.", "items": [], "note": None}
+    top, rising = named[0], [s for s in named if s["trend"] == "rising"]
+    answer = (f"Customers complain most about “{top['name']}” ({top['size']} records). "
+              f"{len(rising)} of {len(named)} problems are getting worse.")
+    items = [{"id": s["id"], "name": s["name"], "text": f"{s['size']} records. {_trend_line(s)}"} for s in named[:3]]
+    note = None
+    fastest = max(rising, key=lambda s: (s["recent_90_days"] - s["prior_90_days"], s["size"]), default=None)
+    if fastest and fastest not in named[:3]:
+        note = f"Rising fastest: “{fastest['name']}”, {trend_text('rising', fastest['recent_90_days'], fastest['prior_90_days'])}."
+    return {"answer": answer, "items": items, "note": note, "fastest_rising": fastest["id"] if note else None}
+
+
 # ---------------------------------------------------------------- Ask Gist
 
 KIND_NAMES = {"feedback": ("feedback record", "feedback records"), "support_ticket": ("support ticket", "support tickets"),

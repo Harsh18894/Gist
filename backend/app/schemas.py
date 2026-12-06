@@ -300,6 +300,21 @@ class Theme(BaseModel):
     needs_triage: bool
 
 
+class PageSummaryItem(BaseModel):
+    id: str
+    name: str
+    text: str
+    rank: int | None = None
+
+
+class PageSummary(BaseModel):
+    """A page's plain answer (app/explain.py): one sentence, at most three items, one caveat."""
+    answer: str
+    items: list[PageSummaryItem]
+    note: str | None = None
+    fastest_rising: str | None = None
+
+
 class IssueMap(BaseModel):
     method: str
     records: int
@@ -309,3 +324,4 @@ class IssueMap(BaseModel):
     multi_issue_records: int
     interpretation: str
     evaluation: str
+    summary: PageSummary

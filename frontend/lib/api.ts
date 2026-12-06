@@ -136,6 +136,7 @@ export interface Theme { id: string; label: string; size: number; sub_theme_ids:
 export interface IssueMap {
   method: string; records: number; themes: Theme[]; sub_themes: SubTheme[]; unclustered_count: number;
   multi_issue_records: number; interpretation: string; evaluation: string;
+  summary: PageSummary;
 }
 
 // --- Phase 3.3 opportunities (evidence summaries, not recommendations)
@@ -170,7 +171,7 @@ export type Effort = "S" | "M" | "L" | "XL";
 export interface MeasuredPart { part: PartKey; label: string; raw: number; score: number; weight: number; contribution: number; scaling: "rank" | "share"; source: string }
 /** A page's plain answer, written by backend/app/explain.py from numbers the page already shows. */
 export interface PageSummaryItem { id: string; name: string; text: string; rank?: number }
-export interface PageSummary { answer: string; items: PageSummaryItem[]; note: string | null }
+export interface PageSummary { answer: string; items: PageSummaryItem[]; note: string | null; fastest_rising?: string | null }
 
 export interface PriorityRow {
   opportunity_id: string; title: string; name: string; why: string; short: string; problem: string; area: string | null; rank: number;

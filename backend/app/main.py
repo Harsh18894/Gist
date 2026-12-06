@@ -323,7 +323,7 @@ def issue_map() -> dict:
         data = issues.issue_map(db)
     return {**{k: v for k, v in data.items() if k not in ("sub_themes", "unclustered")},
             "sub_themes": [{k: v for k, v in s.items() if k != "members"} for s in data["sub_themes"]],
-            "unclustered_count": len(data["unclustered"])}
+            "unclustered_count": len(data["unclustered"]), "summary": explain.issues_summary(data["sub_themes"])}
 
 
 @app.get("/api/issues/unclustered", response_model=list[IssueRecord])

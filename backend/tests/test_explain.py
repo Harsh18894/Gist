@@ -181,3 +181,24 @@ def test_priorities_page_opens_with_a_plain_answer(client):
     assert "only from customer feedback" in s["note"]  # nothing estimated in a fresh database
     client.put(f"/api/priorities/{rows[5]['opportunity_id']}", json={"strategic": "high"})
     assert client.get("/api/priorities").json()["summary"]["note"].startswith("1 of ")
+
+
+def test_issues_page_opens_with_the_biggest_complaint_and_its_trend(client):
+    data = client.get("/api/issues").json()
+    s = data["summary"]
+    named = sorted((x for x in data["sub_themes"] if not x["needs_triage"]), key=lambda x: (-x["size"], x["id"]))
+    rising = sum(x["trend"] == "rising" for x in named)
+    assert s["answer"] == (f"Customers complain most about “{named[0]['name']}” ({named[0]['size']} records). "
+                           f"{rising} of {len(named)} problems are getting worse.")
+    assert [i["id"] for i in s["items"]] == [x["id"] for x in named[:3]]
+    for item, sub in zip(s["items"], named):
+        assert f"{sub['recent_90_days']} in the last 90 days of data, {sub['prior_90_days']} in the 90 days before" in item["text"]
+
+
+def test_issues_summary_names_a_fast_riser_outside_the_top_three():
+    sub = lambda i, size, trend, recent, prior: {"id": i, "name": f"P{i}", "size": size, "trend": trend, "recent_90_days": recent,
+                                                 "prior_90_days": prior, "needs_triage": False}
+    s = explain.issues_summary([sub("a", 9, "steady", 3, 3), sub("b", 8, "falling", 1, 5), sub("c", 7, "steady", 2, 2),
+                                sub("d", 4, "rising", 4, 0), {**sub("e", 20, "rising", 20, 0), "needs_triage": True}])
+    assert s["answer"].endswith("1 of 4 problems are getting worse.")
+    assert s["note"] == "Rising fastest: “Pd”, 4 in the last 90 days of data, 0 in the 90 days before." and s["fastest_rising"] == "d"

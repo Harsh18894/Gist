@@ -216,3 +216,27 @@ def test_opportunities_page_opens_with_the_most_reported_problem_and_its_evidenc
         assert f"{card['sentiment'].get('Negative', 0)} of {sum(card['sentiment'].values())} negative" in item["text"]
         assert f"{card['severity_proxy']['linked_tickets']} support ticket" in item["text"]
     assert "not a recommendation" in s["note"]
+
+
+def test_experiments_page_lists_ideas_in_priority_order_and_says_they_are_untested(client):
+    data = client.get("/api/experiments").json()
+    ranks = {r["opportunity_id"]: r["rank"] for r in client.get("/api/priorities").json()["rows"]}
+    assert all(e["priority_rank"] == ranks[e["opportunity_id"]] for e in data["experiments"])
+    s = data["summary"]
+    drafts = sorted((e for e in data["experiments"] if e["status"] == "draft"), key=lambda e: e["priority_rank"])
+    if not drafts:
+        assert s["answer"] == "No test ideas are ready to review yet." and s["items"] == []
+        return
+    assert s["answer"].startswith(f"{len(drafts)} ideas for testing a fix") and "None has been run" in s["answer"]
+    assert [i["id"] for i in s["items"]] == [e["opportunity_id"] for e in drafts[:3]]
+    assert s["note"].startswith("Drafted by AI and not validated.")
+
+
+def test_experiments_summary_names_the_measure_and_the_number_that_must_not_get_worse():
+    draft = lambda i, rank: {"opportunity_id": i, "name": f"P{i}", "status": "draft", "priority_rank": rank, "suggestion": {
+        "experiment_design": {"type": "A/B test"}, "primary_metric": {"name": "Sign-in success"},
+        "guardrail_metrics": [{"name": "Support contacts", "why": "x"}]}}
+    s = explain.experiments_summary([draft("b", 2), draft("a", 1), {"opportunity_id": "c", "status": "failed_checks"}])
+    assert [i["id"] for i in s["items"]] == ["a", "b"]
+    assert s["items"][0]["text"] == "Split test: half of users see the change. It worked if this improves: sign-in success. Must not get worse: support contacts."
+    assert s["note"].endswith("1 more draft was held back by automatic checks.")

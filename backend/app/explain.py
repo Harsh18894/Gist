@@ -853,6 +853,33 @@ def opportunities_summary(cards: list[dict]) -> dict:
             "note": "This is the evidence, not a recommendation. Priorities ranks the problems; you decide what to fix."}
 
 
+DESIGN_WORDS = {"A/B test": "Split test: half of users see the change", "Staged rollout with holdout": "Gradual rollout, with a group kept on today’s version",
+                "Usability study": "Watch people try a prototype", "Fake-door test": "Offer it before building it, and count who asks",
+                "Customer interviews": "Customer interviews"}
+
+
+def experiments_summary(rows: list[dict]) -> dict:
+    """How a fix could be tested, and what would show it worked: the top drafted ideas in priority order.
+    Rows carry `priority_rank` (from Priorities). The ideas are AI drafts, so the note says they are not validated."""
+    drafts = sorted((r for r in rows if r["status"] == "draft"), key=lambda r: (r.get("priority_rank") or 10**6, r["opportunity_id"]))
+    held = sum(1 for r in rows if r["status"] in ("failed_checks", "stale"))
+    if not drafts:
+        return {"answer": "No test ideas are ready to review yet.", "items": [], "note": None}
+    answer = f"{len(drafts)} ideas for testing a fix are ready to review. None has been run yet."
+    items = []
+    for r in drafts[:3]:
+        s = r["suggestion"]
+        design = s["experiment_design"]["type"]
+        text = f"{DESIGN_WORDS.get(design, design)}. It worked if this improves: {s['primary_metric']['name'].lower()}."
+        if s["guardrail_metrics"]:
+            text += f" Must not get worse: {s['guardrail_metrics'][0]['name'].lower()}."
+        items.append({"id": r["opportunity_id"], "name": r["name"], "text": text, "rank": r.get("priority_rank")})
+    note = "Drafted by AI and not validated. Review each idea before acting on it."
+    if held:
+        note += f" {held} more draft{'s were' if held != 1 else ' was'} held back by automatic checks."
+    return {"answer": answer, "items": items, "note": note}
+
+
 # ---------------------------------------------------------------- Ask Gist
 
 KIND_NAMES = {"feedback": ("feedback record", "feedback records"), "support_ticket": ("support ticket", "support tickets"),

@@ -422,9 +422,13 @@ def priority_input(opportunity_id: str, body: PriorityInput) -> dict | JSONRespo
 
 @app.get("/api/experiments")
 def experiment_list() -> dict:
-    """Experiment cards: data facts plus saved, checked AI suggestions (never a live paid call)."""
+    """Experiment cards: data facts plus saved, checked AI suggestions (never a live paid call).
+    Each card carries its Priorities rank so the page can list them in the same order (presentation only)."""
     with connection() as db:
-        return experiments.experiments(db)
+        data = experiments.experiments(db)
+        ranks = {r["opportunity_id"]: r["rank"] for r in priorities.table(db, opportunities.build(db)["opportunities"])["rows"]}
+    rows = [{**e, "priority_rank": ranks.get(e["opportunity_id"])} for e in data["experiments"]]
+    return {**data, "experiments": rows, "summary": explain.experiments_summary(rows)}
 
 
 @app.get("/api/experiments/{opportunity_id}", response_model=None, responses={404: {"model": ErrorResponse}})

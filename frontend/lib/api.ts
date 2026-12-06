@@ -198,11 +198,11 @@ export interface Experiment {
     baseline: { records_last_90_days: number; records_prior_90_days: number; trend: Trend; linked_tickets: number; note: string };
     documents: { id: string; title: string; kind: string }[] };
   suggestion: ExperimentSuggestion | null;
-  generation: { model: string; prompt_version: string; generated_at: string } | null;
+  generation: { model: string; prompt_version: string; generated_at: string } | null; priority_rank: number | null;
 }
 export interface ExperimentList {
   dataset_key: string; prompt_version: string; counts: Record<ExperimentStatus, number>; design_types: string[];
-  experiments: Experiment[]; interpretation: string;
+  experiments: Experiment[]; interpretation: string; summary: PageSummary;
 }
 
 // --- Phase 3.6 Evidence Explorer

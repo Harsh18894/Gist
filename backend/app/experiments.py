@@ -81,8 +81,9 @@ def facts(card: dict) -> dict:
     if extra > 0:  # the counts include records that mention this problem alongside another one
         segments += f". These counts include {extra} record{'s' if extra != 1 else ''} that also mention{'s' if extra == 1 else ''} another problem"
     area = next(iter(card["areas"]), "unknown area")
-    return {"problem_statement": (f"{card['frequency']['records']} feedback records in {area}, "
-                                  f"{round(card['severity_proxy']['negative_share'] * 100)}% of them negative. "
+    negative, rated = card["sentiment"].get("Negative", 0), sum(card["sentiment"].values())
+    return {"problem_statement": (f"{card['frequency']['records']} feedback records in {area}; "
+                                  f"{negative} of {rated} records about it are negative. "
                                   f"A typical one, word for word: “{card['problem']}”"),
             "affected_segments": card["segments"], "affected_segments_text": segments, "product_area": card["areas"],
             "baseline": {"records_last_90_days": card["trend"]["recent_90_days"], "records_prior_90_days": card["trend"]["prior_90_days"],

@@ -880,6 +880,101 @@ def experiments_summary(rows: list[dict]) -> dict:
     return {"answer": answer, "items": items, "note": note}
 
 
+# Evaluation: one plain line per part of Gist. Every number is read from the result files named in evals/registry.json
+# (through `read`, which observability supplies); the words around them are fixed. Strength comes from the recorded
+# verdict, except where a part has its own count to judge by.
+STATUS_WORDS = {"met": "Met its targets", "partly_met": "Met some targets", "below_target": "Below target",
+                "below_release_bar": "Below target", "measured": "No target set", "development": "Practice run",
+                "not_adopted": "Not used"}
+QUESTION_KINDS = {"multi_source": "questions that need several sources", "contradictory": "questions where sources disagree",
+                  "temporal": "questions about dates", "semantic": "questions worded differently from the records",
+                  "direct": "direct questions"}
+
+
+def _strength(status: str) -> str:
+    return "strong" if status == "met" else "weak" if status in ("below_target", "below_release_bar") else "mixed"
+
+
+def evaluation_summary(runs: list[dict], read) -> dict:
+    """Can a reader trust what Gist says, and where is it weak? `read(file, dotted_path)` returns a value from a result file."""
+    by_id = {r["id"]: r for r in runs}
+    parts: list[dict] = []
+
+    def add(run_id: str, area: str, short: str, text: str, weakness: str | None = None, strength: str | None = None):
+        run = by_id[run_id]
+        parts.append({"run": run_id, "area": area, "short": short, "text": text, "weakness": weakness,
+                      "strength": strength or _strength(run["status"]), "status": STATUS_WORDS.get(run["status"], run["verdict"]),
+                      "judged_by": run["judged_by"]})
+
+    if "p23-b5-final" in by_id:
+        f, review = by_id["p23-b5-final"]["file"], "evals/phase23/results/benchmark5-final-review-summary.json"
+        n, hit = read(f, "retrieval.answerable_questions"), read(f, "retrieval.judged_hit_rate_at_5")
+        cats = read(f, "retrieval.by_category") or {}
+        worst = min((c["hit_at_5"] for c in cats.values()), default=None)
+        weak = [k for k, c in cats.items() if c["hit_at_5"] == worst]
+        weakness = (f"{_cap(_list([QUESTION_KINDS.get(k, k) for k in weak]))}: "
+                    f"{round(worst * cats[weak[0]]['questions'])} of {cats[weak[0]]['questions']} each.") if weak and worst < 1 else None
+        found = round(hit * n)
+        add("p23-b5-final", "Ask Gist: finding the right records", "finding the right records",
+            f"Found the right records in the top 5 results for {found} of {n} test questions.", weakness,
+            "strong" if found >= 0.85 * n else "mixed" if found >= 0.6 * n else "weak")
+        good, poor, total = read(review, "overall_answerable.good"), read(review, "overall_answerable.poor"), read(review, "answerable")
+        u_ok, u = read(review, "unanswerable_good"), read(review, "unanswerable")
+        declined = f"all {u}" if u_ok == u else f"{u_ok} of {u}"
+        add("p23-b5-final", "Ask Gist: AI-written answers (paid)", "AI-written answers",
+            f"The owner rated {good} of {total} AI answers good and {poor} poor. It declined {declined} questions the records can’t answer.",
+            "Fewer than half the answers were rated good." if good * 2 < total else None,
+            "weak" if good * 2 < total else "mixed")
+    if "p32-clustering" in by_id:
+        f = by_id["p32-clustering"]["file"]
+        purity, split = read(f, "chosen.test.purity"), read(f, "chosen.test.fragmented_issues") or []
+        known = len(read(f, "chosen.test.recall_by_issue") or {})
+        add("p32-clustering", "Issues: grouping similar complaints", "grouping complaints",
+            f"About {round(purity * 10)} in 10 records sit in a group about their own problem.",
+            f"One problem is often split across several groups: {len(split)} of {known} known problems were.")
+    if "p33-linking" in by_id:
+        f = by_id["p33-linking"]["file"]
+        links, precision, recall = read(f, "chosen.test.ticket_links"), read(f, "chosen.test.ticket_precision"), read(f, "chosen.test.ticket_recall")
+        add("p33-linking", "Opportunities: linking support tickets", "linking support tickets",
+            f"{round(precision * links)} of {links} ticket links were correct.",
+            f"It misses some: it found about {round(recall * 10)} in 10 of the tickets that belong. "
+            "Its old confidence label didn’t match accuracy, so Gist shows a checklist instead.")
+    if "p34-robustness" in by_id:
+        f = by_id["p34-robustness"]["file"]
+        variants, low = read(f, "variants") or [], read(f, "summary.min_top10_overlap")
+        add("p34-robustness", "Priorities: does the order change if we value things differently?", "keeping the ranking stable",
+            f"Barely. In {len(variants)} alternative rankings, at least {low} of the top 10 stayed the same.",
+            "This shows the order is stable, not that it is right.")
+    if "p35-experiment-review" in by_id:
+        f = by_id["p35-experiment-review"]["file"]
+        useful, rows, target = read(f, "usefulness.useful"), read(f, "rows"), read(f, "targets.useful_at_least")
+        add("p35-experiment-review", "Experiments: AI test ideas", "AI test ideas",
+            f"The owner rated {useful} of {rows} drafted ideas useful.",
+            f"Below the target of {target}. No idea has been run as a real experiment.")
+    if "p44-heldout" in by_id:
+        f = by_id["p44-heldout"]["file"]
+        t = lambda k: read(f, f"totals.{k}")
+        add("p44-heldout", "Investigate: AI report (paid)", "AI investigation reports",
+            f"Found {t('planted_found')} of {t('planted_total')} causes hidden in the test data on purpose, and wasn’t fooled by "
+            f"{t('decoy_top_type_ok')} of {t('decoy_total')} look-alikes. {t('reports_passed')} of {t('questions_run')} reports passed Gist’s checks.",
+            "It missed a target because a report timed out.")
+    parts.append({"run": None, "area": "Investigate: plain-English answer (free)", "short": "plain-English answers", "strength": "untested",
+                  "status": "Not tested on unseen questions", "judged_by": None,
+                  "text": "Fixed templates over the measured numbers. Automated tests check it against saved investigations.",
+                  "weakness": "Not yet tested on questions Gist had never seen."})
+
+    strong = [p for p in parts if p["strength"] == "strong"]
+    weak = [p for p in parts if p["strength"] == "weak"]
+    answer = "Gist’s numbers trace to records, but its parts differ in how reliable they are."
+    if strong and weak:
+        answer = (f"Trust Gist most for {_list([p['short'] for p in strong])}. "
+                  f"Be careful with {_list([p['short'] for p in weak])}.")
+    items = [{"id": p["area"], "name": p["area"], "text": p["text"] + (f" {p['weakness']}" if p["weakness"] else "")}
+             for p in (strong[:1] + weak[:2] or parts[:3])]
+    return {"answer": answer, "items": items, "parts": parts,
+            "note": "Tested once, on synthetic data and questions Gist had never seen. Results with real customers may differ."}
+
+
 # ---------------------------------------------------------------- Ask Gist
 
 KIND_NAMES = {"feedback": ("feedback record", "feedback records"), "support_ticket": ("support ticket", "support tickets"),

@@ -102,7 +102,19 @@ def resolve(run: dict, cache: dict | None = None) -> dict:
             "files": [{"path": p, "sha256": s} for p, s in files.items()]}
 
 
+def read_value(file: str, path: str, cache: dict | None = None):
+    """One value from a result file named in the registry (for the plain-English summary); None if missing."""
+    target = ROOT / file
+    if not target.exists() or target.suffix != ".json":
+        return None
+    cache = {} if cache is None else cache
+    if target not in cache:
+        cache[target] = json.loads(target.read_text())
+    return _json_path(cache[target], path)
+
+
 def benchmarks() -> dict:
+    from .explain import evaluation_summary
     registry = json.loads(REGISTRY.read_text())
     cache: dict = {}
     runs = [resolve(r, cache) for r in registry["runs"]]
@@ -110,6 +122,7 @@ def benchmarks() -> dict:
     for r in runs:
         families[r["family"]].append(r["id"])
     return {"judged_by": registry["judged_by"], "runs": runs, "families": families,
+            "summary": evaluation_summary(runs, lambda file, path: read_value(file, path, cache)),
             "note": "Values are read from versioned result files at request time (SHA-256 shown). Judged metrics name the document "
                     "that defines their review process. Pulse data is synthetic."}
 

@@ -3,10 +3,10 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { CircleCheck, CircleX, ShieldAlert, ShieldCheck } from "lucide-react";
-import { apiGet, apiSend, BenchmarkMetric, BenchmarkRun, Benchmarks, FeedbackSummary, Regressions, Runtime } from "@/lib/api";
+import { apiGet, apiSend, BenchmarkMetric, BenchmarkRun, Benchmarks, EvaluationPart, FeedbackSummary, Regressions, Runtime } from "@/lib/api";
 import { ErrorState, Loading } from "@/components/states";
 import { usePublicStatus } from "@/lib/public";
-import { Button, cx, Field, Figure, Id, Input, Meta, Notice, PageHeader, Section, Select, Status, Tag } from "@/components/ui";
+import { Button, buttonClass, cx, Field, Figure, Id, Input, Meta, PageAnswer, PageHeader, Section, Select, Status, Tag, Working } from "@/components/ui";
 
 const FAMILY: Record<string, string> = {
   "retrieval-strategy": "Retrieval strategies", "answer-budget": "Answer output budget", "frozen-finals": "Phase 2 frozen finals",
@@ -28,36 +28,21 @@ const usd = (v: number | null | undefined, d = 4) => v === null || v === undefin
 const statusTone = (s: BenchmarkRun["status"]) => s === "met" ? "positive" as const
   : s === "partly_met" || s === "below_target" || s === "below_release_bar" ? "caution" as const : "neutral" as const;
 
-// The short version: for each workflow, its latest once-only (frozen) test. The result text below comes from the result files.
-const SUMMARY: { area: string; run: string; tested: string; meaning?: string; metric?: string; hideNote?: boolean }[] = [
-  { area: "Ask Gist · finding records (free)", run: "p23-b5-final", metric: "Hit rate @5", tested: "Did a correct record appear in the first 5 results? Share of 20 test questions that have an answer:", hideNote: true },
-  { area: "Ask Gist · AI-written answers (paid)", run: "p23-b5-final", tested: "The owner rated each AI answer against the records it cited.", meaning: "Fewer than half the answers were rated good. Gist declined every test question the records can’t answer." },
-  { area: "Issues · grouping feedback", run: "p32-clustering", tested: "Gist’s groups compared with a hand-made key of which records describe the same problem.", meaning: "Groups mostly hold one problem each, but there are far more groups than the target, so one problem can be split across several. Vague records are put in a group instead of being left out." },
-  { area: "Opportunities · linked tickets and documents", run: "p33-linking", tested: "Gist’s links compared with an owner-reviewed key.", meaning: "About 9 in 10 ticket links were correct. The confidence label didn’t track accuracy, so Gist shows a checklist of evidence instead." },
-  { area: "Priorities · ranking", run: "p34-robustness", tested: "Does the top 10 stay the same when each weight changes by ±50%?", meaning: "Yes, almost entirely. This shows the ranking is stable, not that the weights are right." },
-  { area: "Experiments · AI test ideas", run: "p35-experiment-review", tested: "The owner reviewed 10 drafted ideas. The ideas themselves have never been run as experiments.", meaning: "Half were rated useful, below the target. None was found wrong." },
-  { area: "Investigate · AI report (paid)", run: "p44-heldout", tested: "10 held-out questions with planted causes and look-alike decoys.", meaning: "It found most planted causes and wasn’t fooled by most decoys. It missed one target because a report timed out." },
-];
+const STRENGTH_TONE = { strong: "positive", mixed: "neutral", weak: "caution", untested: "neutral" } as const;
+const JUDGED: Record<string, string> = { owner: "Checked by the owner", automatic: "Scored automatically against a fixed answer key", "ai-judge": "Scored by an AI judge" };
 
-function ShortVersion({ runs }: { runs: BenchmarkRun[] }) {
-  const byId = new Map(runs.map(r => [r.id, r]));
-  return <section aria-labelledby="short-title" className="mb-10 rounded-lg border border-line bg-surface px-5 py-4">
-    <h2 id="short-title" className="text-base font-semibold">The short version: how well does each part work?</h2>
-    <p className="mt-1 text-xs text-ink-2">Each row is the latest test that ran once on questions Gist was never tuned on. “Met” and “below” are against targets set before the run. All data is synthetic, so these say how Gist behaves on Pulse, not on real customers.</p>
-    <dl className="mt-3 divide-y divide-line">{SUMMARY.map(s => { const r = byId.get(s.run); if (!r) return null;
-      const m = s.metric ? r.metrics.find(x => x.label === s.metric) : undefined;
-      return <div key={s.area} className="grid gap-x-6 gap-y-1 py-3 md:grid-cols-[15rem_minmax(0,1fr)]">
-        <dt className="text-sm font-medium text-ink">{s.area}<div className="mt-1"><Status tone={statusTone(r.status)}>{r.verdict}</Status></div></dt>
-        <dd className="text-xs leading-5 text-ink-2"><p>{s.tested}{m && <span className="num font-medium text-ink"> {fmt(m)}.</span>}</p>
-          {s.meaning && <p className="mt-0.5 text-sm text-ink">{s.meaning}</p>}
-          {r.target_note && !s.hideNote && <p className="mt-0.5">Recorded result: {r.target_note}</p>}
-          <p className="mt-0.5 text-2xs text-ink-3">{r.title} · judged: {r.judged_by}</p></dd>
-      </div>; })}
-      <div className="grid gap-x-6 gap-y-1 py-3 md:grid-cols-[15rem_minmax(0,1fr)]">
-        <dt className="text-sm font-medium text-ink">Investigate · plain-English reading (free)<div className="mt-1"><Status tone="neutral">Not benchmarked</Status></div></dt>
-        <dd className="text-xs leading-5 text-ink-2">Added after these tests. It is fixed templates over the measured numbers, checked by automated tests against saved investigations, not scored against a held-out key.</dd>
+/** How each part of Gist did, in plain words. Every number in the text is read from the result files by the backend. */
+function Parts({ parts }: { parts: EvaluationPart[] }) {
+  return <section id="parts" aria-labelledby="parts-title" className="scroll-mt-6">
+    <h2 id="parts-title" className="border-b border-line pb-3 text-base font-semibold">How each part did</h2>
+    <ul className="divide-y divide-line">{parts.map(p => <li key={p.area} className="grid gap-x-6 gap-y-1 py-4 md:grid-cols-[17rem_minmax(0,1fr)]">
+      <div><p className="text-sm font-medium text-ink">{p.area}</p><div className="mt-1"><Status tone={STRENGTH_TONE[p.strength]}>{p.status}</Status></div></div>
+      <div className="text-sm leading-6">
+        <p className="text-ink">{p.text}</p>
+        {p.weakness && <p className="text-ink-2"><span className="font-medium text-ink">Weak spot: </span>{p.weakness}</p>}
+        {p.judged_by && <p className="text-2xs text-ink-3">{JUDGED[p.judged_by] ?? p.judged_by}</p>}
       </div>
-    </dl>
+    </li>)}</ul>
   </section>;
 }
 
@@ -160,32 +145,36 @@ export default function Evaluation() {
   const regsOk = regs.cases.every(c => c.test_exists);
 
   return <>
-    <PageHeader title="Evaluation" lede="How well each part of Gist works, measured on test questions with known answers, plus what the paid AI calls cost. Every number traces to a versioned result file or log."/>
-    <ShortVersion runs={bench.runs}/>
-    <Notice className="mb-10"><span className="font-medium text-ink">The full detail, for people checking the method. </span>{bench.note} “Judged: owner” means human labels or review; “automatic” means scored by code against a fixed key; “ai-judge” was calibrated and not adopted as a measure.</Notice>
+    <PageHeader title="Evaluation"/>
+    <PageAnswer answer={bench.summary.answer} note={bench.summary.note}
+      items={bench.summary.items.map(it => ({ key: it.id, title: it.name, text: it.text }))}
+      action={<a href="#parts" className={buttonClass("primary", "md")}>See how each part did</a>}/>
+    <Parts parts={bench.summary.parts}/>
 
-    <div className="space-y-14">
+    <Working title="For technical reviewers">
+    <p className="text-ink-2">{bench.note} “Judged: owner” means human labels or review; “automatic” means scored by code against a fixed key; “ai-judge” was calibrated and not adopted as a measure. “Frozen final” means tested once on questions Gist had never seen, and not tuned afterwards.</p>
+    <div className="space-y-14 pt-4 text-sm">
       <Section id="compare" title="Compare runs" description="Side by side within one family: configuration differences and the best value per measure."
-        actions={<Select aria-label="Family" value={family} onChange={e => setFamily(e.target.value)} className="h-9 w-auto text-xs">
+        actions={<Select aria-label="Family" value={family} onChange={e => setFamily(e.target.value)} className="h-9 !w-auto text-xs">
           {Object.keys(bench.families).map(f => <option key={f} value={f}>{FAMILY[f] ?? f} ({bench.families[f].length})</option>)}</Select>}>
         <Compare runs={familyRuns}/>
       </Section>
 
       <Section id="benchmarks" title={`Benchmark runs (${listed.length})`} description="Versioned results against targets set before each run. Frozen finals ran once and were never tuned against; results below target are recorded as accepted limitations."
-        actions={<Select aria-label="Kind" value={kind} onChange={e => setKind(e.target.value)} className="h-9 w-auto text-xs">
+        actions={<Select aria-label="Kind" value={kind} onChange={e => setKind(e.target.value)} className="h-9 !w-auto text-xs">
           <option value="">All kinds</option><option value="frozen-final">Frozen finals</option><option value="development">Development</option><option value="diagnostic">Diagnostic</option></Select>}>
         <ul className="divide-y divide-line">{listed.map(r => <RunRow key={r.id} run={r}/>)}</ul>
       </Section>
 
-      <Section id="runtime" title="Runtime cost and reliability" description={L.note}>
+      <Section id="runtime" title="AI spend and speed" description={L.note}>
         <div className="grid grid-cols-2 gap-6 sm:grid-cols-4">
           <Figure label="Paid requests" value={L.totals.requests ?? 0}/>
-          <Figure label="Ledger cost" value={usd(L.totals.cost_usd, 3)} detail={`of the $${L.totals.cap_usd?.toFixed(2)} cap`}/>
+          <Figure label="AI spend (recorded)" value={usd(L.totals.cost_usd, 3)} detail={`of the $${L.totals.cap_usd?.toFixed(2)} cap`}/>
           <Figure label="Uncertain requests" value={L.totals.uncertain ?? 0} tone={L.totals.uncertain ? "signal" : undefined} detail={`${L.totals.reconciled ?? 0} reconciled`}/>
           <Figure label="AI investigation cost" value={usd(I.cost_per_ai_investigation?.mean_usd)} detail={`mean of ${I.cost_per_ai_investigation?.runs ?? 0}; max ${usd(I.cost_per_ai_investigation?.max_usd)}`}/>
         </div>
         <h3 className="mb-2 mt-8 text-xs font-semibold uppercase tracking-wide text-ink-3">By UTC day, with provider billing</h3>
-        <Table caption="Spend by day" head={["Day (UTC)", "Requests", "Tokens in / out", "Ledger cost", "Billed", "Ledger ÷ billed", "p50 / p95 latency", "Failed or uncertain"]}
+        <Table caption="Spend by day" head={["Day (UTC)", "Requests", "Tokens in / out", "AI spend (recorded)", "Billed", "Recorded ÷ billed", "Typical / slowest 1 in 20 wait", "Failed or uncertain"]}
           rows={L.by_day.map(d => { const b = runtime.billing.days.find(x => x.day === d.key);
             return [d.key, d.requests, `${d.input_tokens.toLocaleString()} / ${d.output_tokens.toLocaleString()}`, usd(d.cost_usd), usd(b?.billed_usd),
               b?.ledger_vs_billed ? `${(b.ledger_vs_billed * 100).toFixed(1)}%` : "—", `${d.latency_p50_ms ?? "—"} / ${d.latency_p95_ms ?? "—"} ms`, d.failed_or_uncertain]; })}/>
@@ -199,13 +188,13 @@ export default function Evaluation() {
         <p className="mt-1 text-2xs text-ink-3">{runtime.billing.note}</p>
 
         <h3 className="mb-2 mt-8 text-xs font-semibold uppercase tracking-wide text-ink-3">By endpoint and model</h3>
-        <Table caption="Spend by endpoint" head={["Endpoint · model", "Requests", "Tokens in / out", "Ledger cost", "p50 / p95 latency"]}
+        <Table caption="Spend by endpoint" head={["Endpoint · model", "Requests", "Tokens in / out", "AI spend (recorded)", "Typical / slowest 1 in 20 wait"]}
           rows={L.by_endpoint.map(d => [d.key, d.requests, `${d.input_tokens.toLocaleString()} / ${d.output_tokens.toLocaleString()}`, usd(d.cost_usd), `${d.latency_p50_ms ?? "—"} / ${d.latency_p95_ms ?? "—"} ms`])}/>
       </Section>
 
-      <Section id="investigations" title="Investigations: traces and checks" description="From the hash-chained audit log."
+      <Section id="investigations" title="Investigations: traces and checks" description="From the activity record (each entry is chained to the one before, so edits show)."
         actions={<span className={cx("flex items-center gap-1.5 text-xs", I.audit?.ok ? "text-positive" : "text-signal")}>
-          {I.audit?.ok ? <ShieldCheck size={14}/> : <ShieldAlert size={14}/>}{I.audit?.ok ? `Audit chain verified (${I.audit.entries})` : "Audit chain check failed"}</span>}>
+          {I.audit?.ok ? <ShieldCheck size={14}/> : <ShieldAlert size={14}/>}{I.audit?.ok ? `Activity record verified (${I.audit.entries})` : "Activity record check failed"}</span>}>
         {!I.available ? <p className="text-sm text-ink-2">No investigations yet.</p> : <div className="grid gap-8 lg:grid-cols-2">
           <div className="space-y-4 text-sm">
             <Meta items={[`${I.runs} runs`, ...Object.entries(I.by_status ?? {}).map(([k, v]) => `${v} ${k}`)]}/>
@@ -218,7 +207,7 @@ export default function Evaluation() {
               <ul className="mt-1 space-y-1 text-xs">{I.recent?.map(r => <li key={r.id}><Link href={`/investigate?id=${r.id}`} className="text-accent hover:underline">{r.question}</Link>
                 <span className="text-ink-3"> · {r.planner} · {r.status} · {usd(r.cost_usd)}</span></li>)}</ul></div>
           </div>
-          <Table caption="Step latency by tool" head={["Tool", "Steps", "p50", "p95"]} rows={(I.step_latency ?? []).map(t => [t.tool, t.steps, `${t.p50_ms} ms`, `${t.p95_ms} ms`])}/>
+          <Table caption="Step latency by tool" head={["Tool", "Steps", "Typical wait", "Slowest 1 in 20"]} rows={(I.step_latency ?? []).map(t => [t.tool, t.steps, `${t.p50_ms} ms`, `${t.p95_ms} ms`])}/>
         </div>}
       </Section>
 
@@ -230,12 +219,13 @@ export default function Evaluation() {
             {f.comment && <span className="text-ink-2"> · “{f.comment}”</span>}</li>)}</ul></>}
       </Section>
 
-      <Section id="regressions" title={`Regression guards (${regs.cases.length})`} description={regs.note}
-        actions={<Status tone={regsOk ? "positive" : "signal"}>{regsOk ? "every guard has a test" : "missing tests"}</Status>}>
+      <Section id="regressions" title={`Checks that stop old bugs coming back (${regs.cases.length})`} description={regs.note}
+        actions={<Status tone={regsOk ? "positive" : "signal"}>{regsOk ? "every check has a test" : "missing tests"}</Status>}>
         <ul className="divide-y divide-line text-xs">{regs.cases.map(c => <li key={c.id} className="flex gap-3 py-2">
           {c.test_exists ? <CircleCheck size={14} className="mt-0.5 shrink-0 text-positive" aria-label="test exists"/> : <CircleX size={14} className="mt-0.5 shrink-0 text-signal" aria-label="test missing"/>}
           <span><span className="text-ink">{c.failure}</span> <span className="text-ink-3">(Phase {c.phase})</span><Id className="block break-all">{c.test}</Id></span></li>)}</ul>
       </Section>
     </div>
+    </Working>
   </>;
 }

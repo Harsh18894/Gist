@@ -240,3 +240,34 @@ def test_experiments_summary_names_the_measure_and_the_number_that_must_not_get_
     assert [i["id"] for i in s["items"]] == ["a", "b"]
     assert s["items"][0]["text"] == "Split test: half of users see the change. It worked if this improves: sign-in success. Must not get worse: support contacts."
     assert s["note"].endswith("1 more draft was held back by automatic checks.")
+
+
+def test_evaluation_summary_reads_every_number_from_the_result_files(client):
+    import json
+    from app.config import ROOT
+    data = client.get("/api/eval/benchmarks").json()
+    s = data["summary"]
+    parts = {p["area"]: p for p in s["parts"]}
+    f = lambda path: json.loads((ROOT / path).read_text())
+    b5 = f("evals/phase23/results/benchmark5-final.json")["retrieval"]
+    found = round(b5["judged_hit_rate_at_5"] * b5["answerable_questions"])
+    assert parts["Ask Gist: finding the right records"]["text"] == (
+        f"Found the right records in the top 5 results for {found} of {b5['answerable_questions']} test questions.")
+    review = f("evals/phase23/results/benchmark5-final-review-summary.json")
+    assert f"rated {review['overall_answerable']['good']} of {review['answerable']} AI answers good" in parts["Ask Gist: AI-written answers (paid)"]["text"]
+    link = f("evals/phase33/results/linking-v3-owner-key.json")["chosen"]["test"]
+    assert parts["Opportunities: linking support tickets"]["text"].startswith(
+        f"{round(link['ticket_precision'] * link['ticket_links'])} of {link['ticket_links']} ticket links")
+    exp = f("evals/phase35/results/review-v1-summary.json")
+    assert f"{exp['usefulness']['useful']} of {exp['rows']} drafted ideas useful" in parts["Experiments: AI test ideas"]["text"]
+    assert len(s["items"]) <= 3 and s["answer"].startswith("Trust Gist most for")
+    # Strength follows the recorded verdict; the free plain-English layer is never presented as tested.
+    assert parts["Investigate: plain-English answer (free)"]["strength"] == "untested"
+    assert all(p["strength"] != "strong" for p in s["parts"] if p["run"] and next(r for r in data["runs"] if r["id"] == p["run"])["status"] != "met")
+
+
+def test_evaluation_summary_numbers_move_with_the_files():
+    runs = [{"id": "p35-experiment-review", "file": "x.json", "status": "met", "verdict": "PASS", "judged_by": "owner"}]
+    values = {"usefulness.useful": 8, "rows": 11, "targets.useful_at_least": 6}
+    s = explain.evaluation_summary(runs, lambda _file, path: values[path])
+    assert s["parts"][0]["text"] == "The owner rated 8 of 11 drafted ideas useful." and s["parts"][0]["strength"] == "strong"

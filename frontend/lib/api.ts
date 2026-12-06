@@ -262,7 +262,10 @@ export interface BenchmarkRun {
   status: "met" | "partly_met" | "below_target" | "below_release_bar" | "measured" | "not_adopted" | "development"; target_note: string;
   metrics: BenchmarkMetric[]; files: { path: string; sha256: string | null }[];
 }
-export interface Benchmarks { judged_by: Record<string, string>; runs: BenchmarkRun[]; families: Record<string, string[]>; note: string }
+export interface EvaluationPart { run: string | null; area: string; short: string; text: string; weakness: string | null;
+  strength: "strong" | "mixed" | "weak" | "untested"; status: string; judged_by: string | null }
+export interface Benchmarks { judged_by: Record<string, string>; runs: BenchmarkRun[]; families: Record<string, string[]>; note: string;
+  summary: PageSummary & { parts: EvaluationPart[] } }
 export interface LedgerGroup { key: string; requests: number; cost_usd: number; input_tokens: number; output_tokens: number; latency_p50_ms: number | null; latency_p95_ms: number | null; failed_or_uncertain: number }
 export interface Runtime {
   ledger: { available: boolean; by_day: LedgerGroup[]; by_endpoint: LedgerGroup[]; totals: { requests?: number; cost_usd?: number; uncertain?: number; reconciled?: number; cap_usd?: number }; note?: string };

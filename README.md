@@ -11,20 +11,20 @@
 | | |
 |---|---|
 | **Ask Gist** | Ask a question in plain language. Free mode ranks the matching records (hybrid keyword + vector retrieval) and says what they are: how many of each kind, their dates, how the feedback is labelled, and whether the records disagree. Paid mode writes a cited answer and declines when the evidence is thin. |
-| **Issues → Opportunities** | Clusters 400 feedback records into 67 recurring groups, named after the issue category recorded on them, then turns each into an opportunity card: who is affected, how often, linked support tickets, related documents, assumptions and unknowns. |
-| **Priorities** | A transparent, editable score, with one sentence on why each item ranks where it does. Measured parts come from the records; strategic relevance and effort are *your* estimates, labelled as such. Revenue and effort are never made up. |
-| **Experiments** | One AI-drafted test idea per opportunity (hypothesis, metric, guardrails, design), checked automatically and clearly marked as untested: Gist doesn't run experiments. |
+| **Issues → Opportunities** | Groups 400 feedback records into recurring problems, named after the issue category recorded on them. Issues opens with what customers complain about most and how many problems are getting worse. Opportunities shows the evidence behind each problem: who is affected, how often, support tickets, related documents and what is still unknown. |
+| **Priorities** | Opens with what to work on first and why, then a transparent, editable ranking with a plain reason for each place. Measured parts come from the records; strategic relevance and effort are *your* estimates, labelled as such. Revenue and effort are never made up. |
+| **Experiments** | One AI-drafted test idea per opportunity, in priority order: what to try, the number that should improve and the number that must not get worse. Checked automatically and marked "not validated": Gist doesn't run experiments. |
 | **Investigate** | "Why did activation drop in October?" A bounded plan → read-only analytics tools → a plain-English answer written from the measured numbers with fixed templates (no AI): what changed, the most likely explanation, the numbers behind it, and what is still unknown. An optional AI report sits beside it, labelled "Not validated". |
-| **Evaluation** | A short plain summary of how well each part works, then every quality, cost and reliability number, traced to a versioned result file, with who judged it and what it cost. |
+| **Evaluation** | Opens with what to trust and where to be careful, then one plain line and one weak spot per part ("Found the right records in the top 5 results for 15 of 20 test questions"). Every number is read from a versioned result file; the full tables sit under "For technical reviewers". |
 
-**Plain language, with the working one click away.** Gist puts the answer first and names what every number counts ("41% of new sign-ups", not "41%"). It says what came from a record ("The records show…"), what Gist calculated, and what is only a possible explanation. Original customer words, tickets and saved AI output are always shown word for word, and each answer links to the step or record behind it.
+**Plain language, with the working one click away.** Every main page opens with its answer, up to three key items and one next step. Gist puts the answer first and names what every number counts ("41% of new sign-ups", not "41%"). It says what came from a record ("The records show…"), what Gist calculated, and what is only a possible explanation. Original customer words, tickets and saved AI output are always shown word for word, and each answer links to the step or record behind it.
 
 <table><tr>
 <td><img src="docs/screenshots/c-investigation-answer.jpg" alt="Investigation answer: what changed, the most likely explanation and the numbers behind it, written from the measured numbers"/></td>
-<td><img src="docs/screenshots/a-onboarding-opportunities.jpg" alt="Onboarding opportunities with records, tickets and evidence checks"/></td>
+<td><img src="docs/screenshots/a-onboarding-opportunities.jpg" alt="Onboarding opportunities with records, support tickets, negative records and the evidence checklist"/></td>
 </tr><tr>
-<td><img src="docs/screenshots/d-priorities.jpg" alt="A priority row explaining why it ranks where it does, with the parts counted from the records and the estimates kept separate"/></td>
-<td><img src="docs/screenshots/evaluation.jpg" alt="Evaluation page comparing retrieval strategies"/></td>
+<td><img src="docs/screenshots/d-priorities.jpg" alt="Priorities opening with what to work on first and the top three with their reasons"/></td>
+<td><img src="docs/screenshots/evaluation.jpg" alt="Evaluation opening with what to trust and where to be careful, then each part with its weak spot"/></td>
 </tr></table>
 
 Walk through it yourself with the [five demo scenarios](docs/demo-scenarios.md).

@@ -1,6 +1,6 @@
 # Demo scenarios
 
-Five walkthroughs from the roadmap (J3). Each one was run in the app on Pulse v2 (synthetic), first on 2026-11-27 and again after the plain-language update on 2026-12-05. Each shows what Gist knows, how it knows it, and what it cannot tell you. Start the app with `GIST_DATASET_VERSION=v2 npm run dev`. The public demo still runs the 2026-11-27 version, so its wording differs from the quotes below.
+Five walkthroughs from the roadmap (J3). Each one was run in the app on Pulse v2 (synthetic), first on 2026-11-27, again after the plain-language update on 2026-12-05, and on 2026-12-06 after Issues, Opportunities, Priorities, Experiments and Evaluation were simplified to lead with a plain answer. Each shows what Gist knows, how it knows it, and what it cannot tell you. Start the app with `GIST_DATASET_VERSION=v2 npm run dev`. The public demo still runs the 2026-11-27 version, so its wording differs from the quotes below.
 
 Scenarios C and E use **stored AI runs**, so they cost nothing to view. Running new AI requests needs paid mode or a public-demo access code.
 
@@ -13,14 +13,14 @@ Scenarios C and E use **stored AI runs**, so they cost nothing to view. Running 
 ![Onboarding opportunities](screenshots/a-onboarding-opportunities.jpg)
 
 **What you see**
-- 11 opportunities whose main area is Onboarding. The largest is **"Account access: password reset · group 1 of 3"**, with the quote "I used the reset email, changed my password, and the old one is still the only one that works." It has **16 records** (+1 that mentions it alongside another problem), **6 linked support tickets** and **82% negative**.
-- Names come from the issue category and feature recorded on most of a group's records. When several groups share a topic they are numbered largest first, and the quote under each name shows how they differ.
-- Each row has a trend (falling, rising or steady), the customer groups affected, and an **evidence checklist** ("evidence 3 of 4 checks"). It is not a "confidence score". When a group holds both positive and negative records, the row says "records disagree".
+- The page opens with its answer: "10 of 61 problems pass all 4 evidence checks. The most reported is “Account access: password reset · group 1 of 3”." Below it are the three most reported problems with their counts, and one action: *Rank them in Priorities*.
+- With the area set to Onboarding, 11 problems remain. The largest is **"Account access: password reset · group 1 of 3"**, with the quote "I used the reset email, changed my password, and the old one is still the only one that works." It has **16 records** (+1 that mentions it in passing), **6 support tickets** and **14 of 17 records negative**.
+- Each row shows its area, a trend (falling, rising or steady), the **evidence checklist** ("checklist 3 of 4") and, when positive and negative records are mixed, "customers disagree".
 
 **Evidence and limits shown in the app**
-- The banner says opportunities are *evidence summaries, not recommendations*: frequency is not business value, and revenue, churn and effort are unknown.
-- Clicking a card opens the quotes, every supporting record and the linked tickets. Each record ID opens its entry in the Evidence explorer.
-- Sorting arranges the evidence; it is not a priority order. Priorities does that, transparently.
+- The answer block says: "This is the evidence, not a recommendation. Priorities ranks the problems; you decide what to fix."
+- Clicking a card opens the quotes, every supporting record, the linked tickets and what is still unknown. Each record ID opens its entry in the Evidence explorer.
+- IDs, the checklist rules, ticket closeness scores and how groups are named sit under *How Gist built this*.
 
 ---
 
@@ -85,10 +85,17 @@ Each point links to the step behind it with a label such as "See activation by c
 ![Priorities](screenshots/d-priorities.jpg)
 
 **What you see**
-- 61 opportunities, ranked by an **evidence score** (0–100) built from five measured parts:
+- The answer comes first: "Start with “Template permissions: shared templates · group 2 of 5”: it has the strongest evidence of the 61 problems customers raised." The top three follow, each with the two counts that lift it most, such as "16 feedback records mainly about it (the most of any opportunity); 6 linked support tickets, 1 of them high severity".
+- One line says where the order comes from: "Nobody has rated importance or effort yet, so this order comes only from customer feedback." The action is *Read the feedback behind #1*.
+- The full list has two columns you can set: **Importance to strategy** (Low, Medium, High) and **Effort** (Small to Extra large). Both are your estimates and change the order only once entered.
+- Selecting a row opens *How Gist worked this out*: why it ranks there, then each counted part with its value, how much it matters, and the arithmetic.
 
-  | Part | Weight |
-  |---|---|
+**Evidence and limits shown in the app**
+- *Change what matters most in the ranking* holds the editable weights (by default reach 25%, recent frequency 20%, negative sentiment 15%, support pressure 20%, evidence checks 20%).
+- The formula, the multipliers and the note that revenue, lifetime value, conversion and effort are never estimated by Gist sit under *How Gist worked this out* at the end of the page.
+- Evaluation answers "Does the order change if we value things differently?": barely. In 10 alternative rankings, at least 9 of the top 10 stayed the same. That shows the order is stable, not that it is right.
+
+---|---|
   | Reach | 25% |
   | Recent frequency | 20% |
   | Negative sentiment | 15% |
@@ -113,12 +120,11 @@ Each point links to the step behind it with a label such as "See activation by c
 ![Experiments](screenshots/e-experiments.jpg)
 
 **What you see**
-- One card per opportunity, marked **"Untested idea · AI draft"**. Each card says: "Has this been tested? No. Gist doesn't run experiments or store their results."
-- The card's heading and **"Facts from the records"** come from the data: records, % negative, a typical quote word for word, customer groups, the 90-day count and linked tickets.
-- The **AI-drafted idea** sits in a separate box labelled "not tested, not validated": what the test would check, the change to try, who would see it, the main measure of success, measures that must not get worse, the design, risks and assumptions.
-- 58 of 61 drafts passed automated checks (no invented numbers, currency or guarantees); 3 are withheld, with the reason shown.
+- The answer: "58 ideas for testing a fix are ready to review. None has been run yet." The top three follow in Priorities order. Each says how to test it, the number that should improve, and the number that must not get worse. For example: "Split test: half of users see the change. It worked if this improves: successful shared-template duplication rate."
+- Cards are listed in the same order as Priorities and marked **"Not tested yet"**. Each shows the facts from the records ("16 feedback records in Onboarding; 14 of 17 records about it are negative"), then the **AI draft · not validated** box: what to try, what should improve, what must not get worse, and how to test it.
+- *Full test plan* opens what we expect to happen, who would see it, the design, risks, assumptions to check first, the facts box and the model and prompt version.
 
 **Evidence and limits shown in the app**
-- Every suggestion is labelled "Suggestion — not validated".
-- Baselines, sample sizes and expected effects are left to the team; Gist never invents them.
-- The owner reviewed 10 random cards: **5 useful, 5 need work, 0 wrong**. Common weaknesses were a primary metric that measured the wrong thing, and proposing a fix before diagnosing the problem.
+- The answer block says: "Drafted by AI and not validated. Review each idea before acting on it. 3 more drafts were held back by automatic checks." Held-back cards show the reason.
+- Today's number, how many people, how long and the expected change are left to the team; Gist never invents them.
+- The owner reviewed 10 random cards: **5 useful, 5 need work, 0 wrong**. Common weaknesses were a primary metric that measured the wrong thing, and proposing a fix before diagnosing the problem. Evaluation shows this as a weak spot.
